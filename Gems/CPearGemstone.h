@@ -62,7 +62,7 @@ public:
     virtual Acad::ErrorStatus dxfOutFields(AcDbDxfFiler* pFiler) const override;
 
 protected:
-    virtual Acad::ErrorStatus subTransformBy(const AcGeMatrix3d& xform) override;
+   // virtual Acad::ErrorStatus subTransformBy(const AcGeMatrix3d& xform) override;
 
 private:
     static Adesk::UInt32 kCurrentVersionNumber;

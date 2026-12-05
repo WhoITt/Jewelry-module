@@ -44,9 +44,9 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
     <UseOfMfc>false</UseOfMfc>
+    <PlatformToolset>v143</PlatformToolset>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
@@ -80,6 +80,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
+    <TargetExt>.nrx</TargetExt>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
@@ -89,19 +90,25 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
+    <TargetExt>.nrx</TargetExt>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_WINDOWS;_USRDLL;HOST_NO_MFC;QT_WIDGETS_LIB;QT_GUI_LIB;QT_CORE_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WINDOWS;_USRDLL;HOST_NO_MFC;QT_WIDGETS_LIB;QT_GUI_LIB;QT_CORE_LIB;%(PreprocessorDefinitions); NOMINMAX;NOMINMAX;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(QtRoot)\include\;$(QtRoot)\include\QtCore;$(QtRoot)\include\QtGui;$(QtRoot)\include\QtWidgets;$(QtRoot)\include\QtWinExtras;$(QtRoot)\include\QtXml;$(QtRoot)\include\QtANGLE;$(NCadSDK)\include\arxgate;$(NCadSDK)\include;$(NCadSDK)\include-$(Platform);$(NCadSDK)\include-$(Platform)\Drawing\ActiveX;$(NCadSDK)\include-$(Platform)\Drawing\ActiveX\OdaX;$(NCadSDK)\include\MAPI;$(NCadSDK)\include\nrxgate;$(NCadSDK)\include\nrxdbgate;$(NCadSDK)\include\nrxhostgate;$(NCadSDK)\include\nrxuigate;$(NCadSDK)\include\nrxpropsgate;$(ProjectDir)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp14</LanguageStandard>
+      <AdditionalOptions>/Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+      <ConformanceMode>false</ConformanceMode>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <ModuleDefinitionFile>.\VKR_NRX.def</ModuleDefinitionFile>
+      <AdditionalDependencies>Qt5Cored.lib;Qt5Guid.lib;Qt5Widgetsd.lib;Qt5Core.lib;Qt5Gui.lib;Qt5Widgets.lib</AdditionalDependencies>
+      <AdditionalLibraryDirectories>C:\Qt\5.12.2\msvc2017_64\lib;$(QtRoot)\lib;$(NCadSDK)\lib-$(Platform);$(NCadSDK)\lib-$(Platform)\TD;$(SolutionDir)\bin-$(Platform)\$(Configuration)</AdditionalLibraryDirectories>
     </Link>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -118,9 +125,9 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;HOST_NO_MFC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;HOST_NO_MFC;%(PreprocessorDefinitions);NOMINMAX;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories);$(ProjectDir)pch.h;C:\Users\user\Desktop\Jewelry\Jewelry-module\pch.h;$(ProjectDir)pch.h</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -143,9 +150,9 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;_WINDOWS;NDEBUG;_USRDLL;HOST_NO_MFC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;NDEBUG;_USRDLL;HOST_NO_MFC;%(PreprocessorDefinitions);NOMINMAX;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories);$(ProjectDir)pch.h;C:\Users\user\Desktop\Jewelry\Jewelry-module\pch.h;$(ProjectDir)pch.h</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -170,15 +177,20 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_WINDOWS;NDEBUG;_USRDLL;HOST_NO_MFC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WINDOWS;NDEBUG;_USRDLL;HOST_NO_MFC;%(PreprocessorDefinitions);NOMINMAX;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(QtRoot)\include\;$(QtRoot)\include\QtCore;$(QtRoot)\include\QtGui;$(QtRoot)\include\QtWidgets;$(QtRoot)\include\QtWinExtras;$(QtRoot)\include\QtXml;$(QtRoot)\include\QtANGLE;$(NCadSDK)\include\arxgate;$(NCadSDK)\include;$(NCadSDK)\include-$(Platform);$(NCadSDK)\include-$(Platform)\Drawing\ActiveX;$(NCadSDK)\include-$(Platform)\Drawing\ActiveX\OdaX;$(NCadSDK)\include\MAPI;$(NCadSDK)\include\nrxgate;$(NCadSDK)\include\nrxdbgate;$(NCadSDK)\include\nrxhostgate;$(NCadSDK)\include\nrxuigate;$(NCadSDK)\include\nrxpropsgate;$(ProjectDir)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp14</LanguageStandard>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalOptions>/Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <ModuleDefinitionFile>.\VKR_NRX.def</ModuleDefinitionFile>
+      <AdditionalDependencies>Qt5Cored.lib;Qt5Guid.lib;Qt5Widgetsd.lib;Qt5Core.lib;Qt5Gui.lib;Qt5Widgets.lib</AdditionalDependencies>
+      <AdditionalLibraryDirectories>C:\Qt\5.12.2\msvc2017_64\lib;$(QtRoot)\lib;$(NCadSDK)\lib-$(Platform);$(NCadSDK)\lib-$(Platform)\TD;$(SolutionDir)\bin-$(Platform)\$(Configuration)</AdditionalLibraryDirectories>
     </Link>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -191,11 +203,18 @@
     </ResourceCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="ChangeGemAttachParamsDialog.cpp" />
+    <ClCompile Include="Dialogs\AddRingProfileDialog.cpp" />
     <ClCompile Include="Gems\CCustomGemstone.cpp" />
     <ClCompile Include="Gems\CEmeraldGemstone.cpp" />
     <ClCompile Include="Gems\CJewelryGemstone.cpp" />
     <ClCompile Include="Gems\CMarquiseGemstone.cpp" />
-    <ClCompile Include="Ring\CRingEntity.cpp" />
+    <ClCompile Include="ProfileLibruary\RingProfileLibrary.cpp" />
+    <ClCompile Include="Dialogs\ProfilePreviewWidget.cpp" />
+    <ClCompile Include="Dialogs\RingProfileListDialog.cpp" />
+    <ClCompile Include="Ring\CRingEntity.cpp">
+      <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(ProjectDir);$(QtRoot)\include;$(QtRoot)\include\QtCore;$(QtRoot)\include\QtGui;$(QtRoot)\include\QtWidgets;$(NCadSDK)\include\arxgate;$(NCadSDK)\include;$(NCadSDK)\include-$(Platform);$(NCadSDK)\include-$(Platform)\Drawing\ActiveX;$(NCadSDK)\include-$(Platform)\Drawing\ActiveX\OdaX;$(NCadSDK)\include\MAPI;$(NCadSDK)\include\nrxgate;$(NCadSDK)\include\nrxdbgate;$(NCadSDK)\include\nrxhostgate;$(NCadSDK)\include\nrxuigate;$(NCadSDK)\include\nrxpropsgate;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="Gems\CPearGemstone.cpp" />
     <ClCompile Include="Gems\CPrincessGemstone.cpp" />
     <ClCompile Include="Dialogs\GemSizeCatalog.cpp" />
@@ -215,10 +234,15 @@
     <None Include="VKR_NRX.def" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="ChangeGemAttachParamsDialog.h" />
+    <ClInclude Include="Dialogs\AddRingProfileDialog.h" />
     <ClInclude Include="Gems\CCustomGemstone.h" />
     <ClInclude Include="Gems\CEmeraldGemstone.h" />
     <ClInclude Include="Gems\CJewelryGemstone.h" />
     <ClInclude Include="Gems\CMarquiseGemstone.h" />
+    <ClInclude Include="ProfileLibruary\RingProfileLibrary.h" />
+    <ClInclude Include="Dialogs\ProfilePreviewWidget.h" />
+    <ClInclude Include="Dialogs\RingProfileListDialog.h" />
     <ClInclude Include="Ring\CRingEntity.h" />
     <ClInclude Include="Gems\CPearGemstone.h" />
     <ClInclude Include="Gems\CPrincessGemstone.h" />

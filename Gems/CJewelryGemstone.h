@@ -23,7 +23,7 @@ public:
     CJewelryGemstone();
     CJewelryGemstone(const AcGePoint3d& center);
     virtual ~CJewelryGemstone();
-
+   
 public:
     AcGePoint3d center() const
     {
@@ -104,6 +104,7 @@ public:
     virtual Acad::ErrorStatus subTransformBy(const AcGeMatrix3d& xform) override;
 
 public:
+  
     virtual Nano::ErrorStatus setTablePercent(double percent);
     virtual Nano::ErrorStatus setCrownHeight(double height);
     virtual Nano::ErrorStatus setPavilionDepth(double depth);
@@ -121,6 +122,11 @@ protected:
     static Adesk::UInt32 kCurrentVersionNumber;
 
     AcGePoint3d m_center;
+
+    AcGePoint3dArray m_vertices;
+    AcGeVector3dArray m_normals;
+    AcArray<int> m_faceList;
+
     AcString m_material;
     double m_refractiveIndex;
     double m_specificGravity;

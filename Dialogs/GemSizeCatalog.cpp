@@ -14,6 +14,7 @@
 
 namespace
 {
+    //параметры камней разного типа
 const QVector<GemSizeEntry> kRoundEntries = {
     {0.002, 0.80, 0.80, 0.50}, {0.003, 0.90, 0.90, 0.56}, {0.004, 1.00, 1.00, 0.62},
     {0.005, 1.10, 1.10, 0.68}, {0.006, 1.20, 1.20, 0.74}, {0.008, 1.30, 1.30, 0.81},
@@ -96,6 +97,7 @@ QColor kFillColor(123, 177, 255);
 QColor kDarkFill(59, 59, 66);
 constexpr int kMinimumPreviewEdge = 800;
 
+//нормализация запрошенного размера превью
 QSize normalizedPreviewSize(const QSize& requestedSize)
 {
     const int width = requestedSize.width() > 1 ? requestedSize.width() : 1;
@@ -103,6 +105,7 @@ QSize normalizedPreviewSize(const QSize& requestedSize)
     return QSize(width, height);
 }
 
+//вычисляем размер для рендеринга 
 QSize highResolutionRenderSize(const QSize& requestedSize)
 {
     const QSize normalized = normalizedPreviewSize(requestedSize);
@@ -118,6 +121,7 @@ QSize highResolutionRenderSize(const QSize& requestedSize)
         static_cast<int>(std::round(normalized.height() * scale)));
 }
 
+//уменьшает до целевого размера
 QPixmap downscalePreviewToTarget(const QPixmap& source, const QSize& requestedSize)
 {
     if (source.isNull())
@@ -133,6 +137,7 @@ QPixmap downscalePreviewToTarget(const QPixmap& source, const QSize& requestedSi
         Qt::SmoothTransformation);
 }
 
+//картинки
 QString gemImagePath(const QString& gemType, bool topView)
 {
     const QString baseDir = QString::fromWCharArray(L"C:/Users/Mark/OneDrive/Рабочий стол/ВКР КАРТИНКИ/");

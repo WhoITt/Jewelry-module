@@ -2,6 +2,8 @@
 #include "RingSelectorDialogQt.h"
 #include "GemSizeCatalog.h"
 #include "StoneSizeListDialog.h"
+#include "../ProfileLibruary/RingProfileLibrary.h"
+#include "RingProfileListDialog.h"
 
 #include <QCheckBox>
 #include <QColor>
@@ -21,6 +23,7 @@
 #include <QSpinBox>
 #include <QSlider>
 #include <QVBoxLayout>
+
 
 namespace
 {
@@ -113,26 +116,77 @@ void applyPreviewPixmap(QLabel* label, const QPixmap& sourcePixmap)
 }
 }
 
-RingSelectorDialogQt::RingSelectorDialogQt(QWidget* parent)
+RingSelectorDialogQt::RingSelectorDialogQt(RingProfileLibrary& lib, QWidget* parent)
     : QDialog(parent)
+    , mylib(&lib)   
     , m_selectedColorName(QString::fromWCharArray(L"Золотой"))
 {
     setWindowFlag(Qt::WindowStaysOnTopHint, true);
     setModal(true);
     setupUi();
-    updateSettingOptions();
+    //updateSettingOptions();
     setupConnections();
-    updateGemControls();
+    //updateGemControls();
     updateProfilePreview();
     applyMetalColorPreset(QColor(212, 175, 55));
     updateColorPreview();
-    applyStoneEntryAt(0);
-    updateStoneLimits();
+    //applyStoneEntryAt(0);
+    //updateStoneLimits();
     updatePreview();
-
     setWindowTitle(QString::fromWCharArray(L"Создание ювелирного кольца"));
     setMinimumWidth(860);
     resize(900, 610);
+    mylib = &lib;
+}
+
+
+void RingSelectorDialogQt::onEditProfilesClicked()
+{
+    if (m_pring == nullptr) return;
+    RingProfileListDialog editor(this);
+    editor.setRing(*m_pring);
+    if (editor.exec() == QDialog::Accepted) {
+        m_selectedProfileIndex = editor.getChosenProfIndex();
+
+        if (m_selectedProfileIndex >= 0 && m_selectedProfileIndex < m_pring->ProfOfRing.size()) {
+            auto& p = m_pring->ProfOfRing[m_selectedProfileIndex];
+
+            int comboIdx = m_comboProfile->findData(p.type);
+            if (comboIdx != -1) m_comboProfile->setCurrentIndex(comboIdx);
+
+            m_spinBandWidth->setValue(p.widthScale);
+            m_spinThickness->setValue(p.thickScale);
+            m_sliderAngle->setValue(p.angle);
+        }
+        updatePreview();
+       
+    }
+    m_pring->recordGraphicsModified();
+}
+
+double RingSelectorDialogQt::getAngleOfAddedProf()
+{
+    return angle;
+}
+
+void RingSelectorDialogQt::setAngleChanged(double a)
+{
+    angle = a;
+}
+
+void RingSelectorDialogQt::onAngleChanged(double value)
+{
+    updatePreview();
+    updateProfilePreview();
+    if (edit && m_pring && m_selectedProfileIndex >= 0 && m_selectedProfileIndex < m_pring->ProfOfRing.size())
+    {
+        m_pring->ProfOfRing[m_selectedProfileIndex].angle = value;
+        m_pring->recordGraphicsModified();
+    }
+  
+    m_labelAngleValue->setText(QString::number(value) + QString::fromWCharArray(L"°"));
+
+   
 }
 
 void RingSelectorDialogQt::setupUi()
@@ -157,12 +211,16 @@ void RingSelectorDialogQt::setupUi()
 
     QLabel* labelProfile = new QLabel(QString::fromWCharArray(L"Профиль:"));
     m_comboProfile = new QComboBox();
-    m_comboProfile->addItem(QString::fromWCharArray(L"Полукруглый"), 0);
-    m_comboProfile->addItem(QString::fromWCharArray(L"Плоский"), 1);
-    m_comboProfile->addItem(QString::fromWCharArray(L"Овальный"), 2);
-    m_comboProfile->addItem(QString::fromWCharArray(L"Вогнутый"), 3);
-    m_comboProfile->setMinimumHeight(30);
+    /////////////////////////тут в комбо бокс выводится список профилей
+    std::vector<RingProfile> ringProf;
+    ringProf = mylib->ReturnProfileList();
 
+    for (const auto& profile : ringProf)
+    {
+        m_comboProfile->addItem(profile.name, profile.type);
+    }
+    m_comboProfile->setMinimumHeight(30);
+    ////////////////////////////
     m_labelProfilePreview = new QLabel();
     setupPlaceholderLabel(m_labelProfilePreview, L"Профиль кольца", QSize(170, 120));
 
@@ -192,7 +250,7 @@ void RingSelectorDialogQt::setupUi()
     m_spinThickness->setValue(2.2);
     m_spinThickness->setSuffix(QString::fromWCharArray(L" мм"));
     m_spinThickness->setMinimumHeight(30);
-
+  
     QLabel* labelMetalColor = new QLabel(QString::fromWCharArray(L"Цвет металла:"));
 
     m_spinColorR = new QSpinBox();
@@ -267,121 +325,62 @@ void RingSelectorDialogQt::setupUi()
     ringLayout->addWidget(m_spinBandWidth, 2, 1, 1, 2);
     ringLayout->addWidget(labelThickness, 3, 0);
     ringLayout->addWidget(m_spinThickness, 3, 1, 1, 2);
-    ringLayout->addWidget(labelMetalColor, 4, 0);
-    ringLayout->addWidget(paletteWidget, 4, 1, 2, 2);
-    ringLayout->addWidget(m_labelColorPreview, 6, 0, 1, 3);
-    ringLayout->addWidget(new QLabel(QString::fromWCharArray(L"R:")), 7, 0);
-    ringLayout->addWidget(m_spinColorR, 7, 1);
-    ringLayout->addWidget(m_sliderColorR, 7, 2);
-    ringLayout->addWidget(new QLabel(QString::fromWCharArray(L"G:")), 8, 0);
-    ringLayout->addWidget(m_spinColorG, 8, 1);
-    ringLayout->addWidget(m_sliderColorG, 8, 2);
-    ringLayout->addWidget(new QLabel(QString::fromWCharArray(L"B:")), 9, 0);
-    ringLayout->addWidget(m_spinColorB, 9, 1);
-    ringLayout->addWidget(m_sliderColorB, 9, 2);
+   
+    QLabel* labelAngle = new QLabel(QString::fromWCharArray(L"Угол профиля:"));
+    m_sliderAngle = new QSlider(Qt::Horizontal); 
+    m_sliderAngle->setRange(0, 360);
+    m_sliderAngle->setValue(0);
+    m_labelAngleValue = new QLabel(QString::fromWCharArray(L"°"));
+
+    if (m_pring != nullptr && !m_pring->ProfOfRing.empty())
+    {
+        int idx = 0; // По умолчанию берем первый профиль
+
+        if (m_pring->ProfOfRing.size() == 1) {
+            // Если профиль один, редактируем его (индекс 0)
+            idx = 0;
+        }
+        else if (IDofChosen >= 0 && IDofChosen < m_pring->ProfOfRing.size()) {
+            // Если профилей несколько и пользователь что-то выбрал в дочернем диалоге
+            idx = IDofChosen;
+        }
+        else {
+            // Если ничего не выбрано — берем последний добавленный (конец массива)
+            idx = m_pring->ProfOfRing.size() - 1;
+        }
+
+        // Загружаем параметры выбранного профиля в поля
+        int type = m_pring->ProfOfRing[idx].type;
+        int comboIdx = m_comboProfile->findData(type);
+        if (comboIdx != -1) m_comboProfile->setCurrentIndex(comboIdx);
+
+        m_spinBandWidth->setValue(m_pring->ProfOfRing[idx].widthScale);
+        m_spinThickness->setValue(m_pring->ProfOfRing[idx].thickScale);
+        m_sliderAngle->setValue(m_pring->ProfOfRing[idx].angle);
+    }
+
+    ringLayout->addWidget(labelAngle, 4, 0);
+    ringLayout->addWidget(m_sliderAngle, 4, 1);
+    ringLayout->addWidget(m_labelAngleValue, 4, 2);
+
+    connect(m_sliderAngle, &QSlider::valueChanged, this, &RingSelectorDialogQt::onAngleChanged);
+
+    ringLayout->addWidget(labelMetalColor, 5, 0);
+    ringLayout->addWidget(paletteWidget, 5, 1, 2, 2);
+    ringLayout->addWidget(m_labelColorPreview, 7, 0, 1, 3);
+    ringLayout->addWidget(new QLabel(QString::fromWCharArray(L"R:")), 8, 0);
+    ringLayout->addWidget(m_spinColorR, 8, 1);
+    ringLayout->addWidget(m_sliderColorR, 8, 2);
+    ringLayout->addWidget(new QLabel(QString::fromWCharArray(L"G:")), 9, 0);
+    ringLayout->addWidget(m_spinColorG, 9, 1);
+    ringLayout->addWidget(m_sliderColorG, 9, 2);
+    ringLayout->addWidget(new QLabel(QString::fromWCharArray(L"B:")), 10, 0);
+    ringLayout->addWidget(m_spinColorB, 10, 1);
+    ringLayout->addWidget(m_sliderColorB, 10, 2);
     contentLayout->addWidget(ringGroup);
 
-    QGroupBox* stoneGroup = new QGroupBox(QString::fromWCharArray(L"Вставка и закрепка"));
-    QGridLayout* stoneLayout = new QGridLayout(stoneGroup);
-
-    m_checkStone = new QCheckBox(QString::fromWCharArray(L"Добавить или привязать камень"));
-    m_checkStone->setChecked(true);
-
-    m_labelGemTopView = new QLabel();
-    setupPlaceholderLabel(m_labelGemTopView, L"Вид сверху", QSize(132, 108));
-
-    m_labelGemSideView = new QLabel();
-    setupPlaceholderLabel(m_labelGemSideView, L"Вид сбоку", QSize(132, 108));
-
-    QLabel* labelGemType = new QLabel(QString::fromWCharArray(L"Огранка:"));
-    m_comboGemType = new QComboBox();
-    m_comboGemType->addItem(QString::fromWCharArray(L"Бриллиант (Round Brilliant)"), "custom");
-    m_comboGemType->addItem(QString::fromWCharArray(L"Принцесса"), "princess");
-    m_comboGemType->addItem(QString::fromWCharArray(L"Изумруд"), "emerald");
-    m_comboGemType->addItem(QString::fromWCharArray(L"Груша"), "pear");
-    m_comboGemType->addItem(QString::fromWCharArray(L"Маркиз"), "marquise");
-    m_comboGemType->setMinimumHeight(30);
-
-    m_labelGemCarat = new QLabel(QString::fromWCharArray(L"Размер, ct:"));
-    m_spinGemCarat = new QDoubleSpinBox();
-    m_spinGemCarat->setDecimals(3);
-    m_spinGemCarat->setRange(0.001, 20.0);
-    m_spinGemCarat->setReadOnly(true);
-    m_spinGemCarat->setButtonSymbols(QAbstractSpinBox::NoButtons);
-    m_spinGemCarat->setSuffix(QString::fromWCharArray(L" ct"));
-    m_spinGemCarat->setMinimumHeight(30);
-
-    m_sliderStoneSize = new QSlider(Qt::Horizontal);
-    m_buttonStoneSizeList = new QPushButton(QString::fromWCharArray(L"Список размеров"));
-
-    m_labelGemLength = new QLabel(QString::fromWCharArray(L"Длина:"));
-    m_spinGemLength = new QDoubleSpinBox();
-    m_spinGemLength->setDecimals(2);
-    m_spinGemLength->setSingleStep(0.1);
-    m_spinGemLength->setRange(0.5, 20.0);
-    m_spinGemLength->setValue(2.4);
-    m_spinGemLength->setSuffix(QString::fromWCharArray(L" мм"));
-    m_spinGemLength->setMinimumHeight(30);
-    m_spinGemLength->setReadOnly(true);
-    m_spinGemLength->setButtonSymbols(QAbstractSpinBox::NoButtons);
-
-    m_labelGemWidth = new QLabel(QString::fromWCharArray(L"Ширина:"));
-    m_spinGemWidth = new QDoubleSpinBox();
-    m_spinGemWidth->setDecimals(2);
-    m_spinGemWidth->setSingleStep(0.1);
-    m_spinGemWidth->setRange(0.5, 20.0);
-    m_spinGemWidth->setValue(2.4);
-    m_spinGemWidth->setSuffix(QString::fromWCharArray(L" мм"));
-    m_spinGemWidth->setMinimumHeight(30);
-    m_spinGemWidth->setReadOnly(true);
-    m_spinGemWidth->setButtonSymbols(QAbstractSpinBox::NoButtons);
-
-    m_labelGemHeight = new QLabel(QString::fromWCharArray(L"Глубина:"));
-    m_spinGemHeight = new QDoubleSpinBox();
-    m_spinGemHeight->setDecimals(2);
-    m_spinGemHeight->setSingleStep(0.1);
-    m_spinGemHeight->setRange(0.5, 20.0);
-    m_spinGemHeight->setValue(1.7);
-    m_spinGemHeight->setSuffix(QString::fromWCharArray(L" мм"));
-    m_spinGemHeight->setMinimumHeight(30);
-    m_spinGemHeight->setReadOnly(true);
-    m_spinGemHeight->setButtonSymbols(QAbstractSpinBox::NoButtons);
-
-    QLabel* labelSetting = new QLabel(QString::fromWCharArray(L"Тип закрепки:"));
-    m_comboSetting = new QComboBox();
-    m_comboSetting->addItem(QString::fromWCharArray(L"Без закрепки"), kSettingNone);
-    m_comboSetting->addItem(QString::fromWCharArray(L"Крапановая"), kSettingProng);
-    m_comboSetting->addItem(QString::fromWCharArray(L"Глухая"), kSettingBezel);
-    m_comboSetting->setMinimumHeight(30);
-
-    m_labelSettingCount = new QLabel(QString::fromWCharArray(L"Количество крапанов:"));
-    m_spinProngCount = new QSpinBox();
-    m_spinProngCount->setRange(3, 8);
-    m_spinProngCount->setValue(4);
-    m_spinProngCount->setMinimumHeight(30);
-
-    stoneLayout->addWidget(m_checkStone, 0, 0, 1, 2);
-    stoneLayout->addWidget(labelGemType, 1, 0);
-    stoneLayout->addWidget(m_comboGemType, 1, 1);
-    stoneLayout->addWidget(m_labelGemCarat, 2, 0);
-    stoneLayout->addWidget(m_spinGemCarat, 2, 1);
-    stoneLayout->addWidget(m_sliderStoneSize, 3, 0, 1, 2);
-    stoneLayout->addWidget(m_buttonStoneSizeList, 4, 0, 1, 2);
-    stoneLayout->addWidget(m_labelGemLength, 5, 0);
-    stoneLayout->addWidget(m_spinGemLength, 5, 1);
-    stoneLayout->addWidget(m_labelGemWidth, 6, 0);
-    stoneLayout->addWidget(m_spinGemWidth, 6, 1);
-    stoneLayout->addWidget(m_labelGemHeight, 7, 0);
-    stoneLayout->addWidget(m_spinGemHeight, 7, 1);
-    stoneLayout->addWidget(labelSetting, 8, 0);
-    stoneLayout->addWidget(m_comboSetting, 8, 1);
-    stoneLayout->addWidget(m_labelSettingCount, 9, 0);
-    stoneLayout->addWidget(m_spinProngCount, 9, 1);
-    contentLayout->addWidget(stoneGroup);
-
     scrollArea->setWidget(contentWidget);
-    contentRow->addWidget(scrollArea, 1);
-
+ 
     QWidget* sidePanel = new QWidget(this);
     sidePanel->setMinimumWidth(270);
     sidePanel->setMaximumWidth(320);
@@ -403,40 +402,55 @@ void RingSelectorDialogQt::setupUi()
         "padding: 10px; border-radius: 6px; font-weight: bold; }");
     sideLayout->addWidget(m_labelPreview);
 
-    sideLayout->addStretch();
-
     QGroupBox* previewGroup = new QGroupBox(QString::fromWCharArray(L"Предпросмотр"));
     QVBoxLayout* previewGroupLayout = new QVBoxLayout(previewGroup);
     previewGroupLayout->setSpacing(10);
     previewGroupLayout->setContentsMargins(10, 12, 10, 10);
     previewGroupLayout->addWidget(m_labelProfilePreview);
 
-    m_labelGemPreviewTitle = new QLabel(QString::fromWCharArray(L"Камень"));
-    previewGroupLayout->addWidget(m_labelGemPreviewTitle);
+    sideLayout->addWidget(previewGroup);  
+    sideLayout->addStretch();             
 
-    QHBoxLayout* gemPreviewLayout = new QHBoxLayout();
-    gemPreviewLayout->setContentsMargins(2, 0, 2, 0);
-    gemPreviewLayout->setSpacing(12);
-    gemPreviewLayout->addWidget(m_labelGemTopView);
-    gemPreviewLayout->addWidget(m_labelGemSideView);
-    previewGroupLayout->addLayout(gemPreviewLayout);
-    sideLayout->addWidget(previewGroup);
+    // Сборка
+    contentRow->addWidget(scrollArea, 1); 
+    contentRow->addWidget(sidePanel, 0);  
 
-    contentRow->addWidget(sidePanel, 0);
-
-    contentLayout->addStretch();
     mainLayout->addLayout(contentRow, 1);
+    QHBoxLayout* bottomLayout = new QHBoxLayout();
+
+    btnEditProfiles = new QPushButton(QString::fromWCharArray(L"Редактировать профили"));
+   
+    btnEditProfiles->setEnabled(true);
+   
+    bottomLayout->addWidget(btnEditProfiles);
+    m_btnEditProfiles = btnEditProfiles;
+
+    bottomLayout->addStretch();
 
     m_buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     m_buttonBox->button(QDialogButtonBox::Ok)->setText(QString::fromWCharArray(L"Применить"));
     m_buttonBox->button(QDialogButtonBox::Cancel)->setText(QString::fromWCharArray(L"Отмена"));
-    mainLayout->addWidget(m_buttonBox);
+    bottomLayout->addWidget(m_buttonBox);
+
+    mainLayout->addLayout(bottomLayout);
+
+    connect(btnEditProfiles, &QPushButton::clicked, this, &RingSelectorDialogQt::onEditProfilesClicked);
 }
 
 void RingSelectorDialogQt::setupConnections()
 {
     connect(m_comboProfile, QOverload<int>::of(&QComboBox::currentIndexChanged),
-        [this](int) { updateProfilePreview(); updateSettingOptions(); updateGemControls(); updateStoneLimits(); updatePreview(); });
+        [this](int) {
+            updateProfilePreview();
+            updatePreview();
+
+            if ( edit && m_pring != nullptr) {
+                if (m_selectedProfileIndex >= 0 && m_selectedProfileIndex < m_pring->ProfOfRing.size()) {
+                    m_pring->ProfOfRing[m_selectedProfileIndex].type = m_comboProfile->currentData().toInt();
+                    m_pring->recordGraphicsModified(); 
+                }
+            }
+        });
     connect(m_sliderColorR, &QSlider::valueChanged, [this](int value) {
         if (m_spinColorR->value() != value)
             m_spinColorR->setValue(value);
@@ -468,141 +482,32 @@ void RingSelectorDialogQt::setupConnections()
         selectPaletteColor(selectedColor(), QString::fromWCharArray(L"Пользовательский RGB"), true);
     });
     connect(m_spinRingSize, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-        [this](double) { updateStoneLimits(); updatePreview(); });
+        [this](double) {
+            //updateStoneLimits();
+    updatePreview(); });
     connect(m_spinBandWidth, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-        [this](double) { updateStoneLimits(); updatePreview(); });
+        [this](double value) {
+            updatePreview();
+            if (edit && m_pring && m_selectedProfileIndex >= 0 && m_selectedProfileIndex < m_pring->ProfOfRing.size())
+            {
+                m_pring->ProfOfRing[m_selectedProfileIndex].widthScale = value;
+                m_pring->recordGraphicsModified();
+            }
+        });
+
     connect(m_spinThickness, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-        [this](double) { updateStoneLimits(); updatePreview(); });
+        [this](double value) {
+            updatePreview();
+            if (edit && m_pring && m_selectedProfileIndex >= 0 && m_selectedProfileIndex < m_pring->ProfOfRing.size())
+            {
+                m_pring->ProfOfRing[m_selectedProfileIndex].thickScale = value;
+                m_pring->recordGraphicsModified();
+            }
+        });
 
-    connect(m_checkStone, &QCheckBox::toggled,
-        [this](bool) { updateGemControls(); updateStoneLimits(); updatePreview(); });
-    connect(m_comboGemType, QOverload<int>::of(&QComboBox::currentIndexChanged),
-        [this](int) { m_currentStoneSizeIndex = 0; applyStoneEntryAt(0); updateStoneLimits(); updatePreview(); });
-    connect(m_sliderStoneSize, &QSlider::valueChanged, [this](int value) { applyStoneEntryAt(value); });
-    connect(m_buttonStoneSizeList, &QPushButton::clicked, [this]() { openStoneSizeList(); });
-    connect(m_comboSetting, QOverload<int>::of(&QComboBox::currentIndexChanged),
-        [this](int) { updateGemControls(); updateStoneLimits(); updatePreview(); });
-    connect(m_spinProngCount, QOverload<int>::of(&QSpinBox::valueChanged),
-        [this](int) { updatePreview(); });
-
+ 
     connect(m_buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-}
-
-void RingSelectorDialogQt::updateSettingOptions()
-{
-    const int currentSetting = settingType();
-    const bool concaveProfile = profileType() == 3;
-
-    m_comboSetting->blockSignals(true);
-    m_comboSetting->clear();
-    m_comboSetting->addItem(QString::fromWCharArray(L"Без закрепки"), kSettingNone);
-    if (!concaveProfile)
-    {
-        m_comboSetting->addItem(QString::fromWCharArray(L"Крапановая"), kSettingProng);
-        m_comboSetting->addItem(QString::fromWCharArray(L"Глухая"), kSettingBezel);
-    }
-
-    int index = m_comboSetting->findData(currentSetting);
-    if (index < 0)
-        index = 0;
-    if (index < 0)
-        index = 0;
-    m_comboSetting->setCurrentIndex(index);
-    m_comboSetting->blockSignals(false);
-}
-
-void RingSelectorDialogQt::updateGemControls()
-{
-    const bool concaveProfile = profileType() == 3;
-    if (concaveProfile && m_checkStone->isChecked())
-        m_checkStone->setChecked(false);
-
-    m_checkStone->setEnabled(!concaveProfile);
-    const bool stoneEnabled = !concaveProfile && m_checkStone->isChecked();
-    const bool prongsEnabled = stoneEnabled && settingType() == kSettingProng;
-
-    m_comboGemType->setEnabled(stoneEnabled && m_gemTypeEditable);
-    m_spinGemCarat->setEnabled(stoneEnabled);
-    m_spinGemLength->setEnabled(stoneEnabled);
-    m_spinGemWidth->setEnabled(stoneEnabled);
-    m_spinGemHeight->setEnabled(stoneEnabled);
-    m_sliderStoneSize->setEnabled(stoneEnabled);
-    m_buttonStoneSizeList->setEnabled(stoneEnabled);
-    m_comboSetting->setEnabled(stoneEnabled);
-    m_spinProngCount->setEnabled(prongsEnabled);
-    m_labelGemTopView->setEnabled(stoneEnabled);
-    m_labelGemSideView->setEnabled(stoneEnabled);
-
-    m_labelGemCarat->setEnabled(stoneEnabled);
-    m_labelGemLength->setEnabled(stoneEnabled);
-    m_labelGemWidth->setEnabled(stoneEnabled);
-    m_labelGemHeight->setEnabled(stoneEnabled);
-    updatePreviewVisibility();
-
-    m_labelSettingCount->setText(QString::fromWCharArray(L"Количество крапанов:"));
-    m_spinProngCount->setSpecialValueText(QString());
-    m_spinProngCount->setRange(3, 8);
-    if (m_spinProngCount->value() < 3)
-        m_spinProngCount->setValue(4);
-}
-
-void RingSelectorDialogQt::updateStoneLimits()
-{
-    const QVector<GemSizeEntry>& entries = GemSizeCatalog::entriesForGemType(gemType());
-    if (!entries.isEmpty())
-    {
-        m_sliderStoneSize->setRange(0, entries.size() - 1);
-        if (m_currentStoneSizeIndex >= entries.size())
-            m_currentStoneSizeIndex = entries.size() - 1;
-    }
-
-    const QString type = gemType();
-    m_labelGemLength->setText(QString::fromWCharArray(L"Длина:"));
-    m_labelGemWidth->setVisible(true);
-    m_spinGemWidth->setVisible(true);
-    m_labelGemWidth->setVisible(true);
-
-    m_spinGemLength->setMaximum(20.0);
-    m_spinGemWidth->setMaximum(20.0);
-    m_spinGemHeight->setMaximum(20.0);
-
-    if (type == "custom")
-    {
-        m_labelGemLength->setText(QString::fromWCharArray(L"Диаметр:"));
-        m_labelGemWidth->setVisible(false);
-        m_spinGemWidth->setVisible(false);
-        m_spinGemLength->setMaximum(20.0);
-    }
-    else if (type == "princess")
-    {
-        m_labelGemLength->setText(QString::fromWCharArray(L"Сторона квадрата:"));
-        m_labelGemWidth->setVisible(false);
-        m_spinGemWidth->setVisible(false);
-        m_spinGemLength->setMaximum(20.0);
-    }
-    else
-    {
-        m_spinGemLength->setMaximum(20.0);
-        m_spinGemWidth->setMaximum(20.0);
-    }
-
-    const QString profileInfo =
-        profileType() == 0 ? QString::fromWCharArray(L"Полукруглый профиль: универсальная шинка с мягкой посадкой и классическим силуэтом.") :
-        profileType() == 1 ? QString::fromWCharArray(L"Плоский профиль: строгая геометрия для обручальных и минималистичных моделей.") :
-        profileType() == 2 ? QString::fromWCharArray(L"Овальный профиль: скругление внутри и снаружи, удобная посадка на палец.") :
-                             QString::fromWCharArray(L"Вогнутый профиль: декоративная форма с более выразительной светотенью.");
-
-    QString settingInfo;
-    if (!hasStone() || settingType() == kSettingNone)
-        settingInfo = QString::fromWCharArray(L"Закрепка: камень не закрепляется или используется только посадочное место.");
-    else if (settingType() == kSettingProng)
-        settingInfo = QString::fromWCharArray(L"Закрепка: крапановая, формируется мостиками из металла кольца и открывает камень для света.");
-    else
-        settingInfo = QString::fromWCharArray(L"Закрепка: глухая, почти на всю высоту камня с небольшим выходом вершины наружу.");
-
-    m_labelInfo->setText(profileInfo + QString::fromWCharArray(L"\n") + settingInfo);
-
 }
 
 void RingSelectorDialogQt::updatePreview()
@@ -614,7 +519,7 @@ void RingSelectorDialogQt::updatePreview()
         .arg(thickness(), 0, 'f', 2)
         .arg(m_selectedColorName);
 
-    if (hasStone())
+ /*   if (hasStone())
     {
         if (gemType() == "custom")
         {
@@ -658,9 +563,9 @@ void RingSelectorDialogQt::updatePreview()
         }
     }
     else
-    {
+    {*/
         text += QString::fromWCharArray(L"\nВставка не используется.");
-    }
+    //}
 
     m_labelPreview->setText(text);
 }
@@ -687,192 +592,196 @@ double RingSelectorDialogQt::thickness() const
 
 bool RingSelectorDialogQt::hasStone() const
 {
-    return m_checkStone->isChecked();
+    if (m_pring == nullptr) return false;
+    bool b = !m_pring->gems.empty();
+    return b;
 }
 
-QString RingSelectorDialogQt::gemType() const
+QString RingSelectorDialogQt::gemType(int index) const
 {
-    return m_comboGemType->currentData().toString();
+    return m_pring->gems[index].stoneShapeType;  // m_comboGemType->currentData().toString();
 }
 
-double RingSelectorDialogQt::gemLength() const
+double RingSelectorDialogQt::gemLength(int index) const
 {
-    return m_spinGemLength->value();
+    return m_pring->gems[index].stoneLength;
 }
 
-double RingSelectorDialogQt::gemWidth() const
+double RingSelectorDialogQt::gemWidth(int index) const
 {
-    if (gemType() == "custom" || gemType() == "princess")
-        return m_spinGemLength->value();
-    return m_spinGemWidth->value();
+    return  m_pring->gems[index].stoneWidth;
 }
 
-double RingSelectorDialogQt::gemHeight() const
+double RingSelectorDialogQt::gemHeight(int index) const
 {
-    return m_spinGemHeight->value();
+    return  m_pring->gems[index].stoneHeight;
 }
 
-RingSelectorDialogQt::SettingType RingSelectorDialogQt::settingType() const
+RingSelectorDialogQt::SettingType RingSelectorDialogQt::settingType(int index) const
 {
-    return static_cast<SettingType>(m_comboSetting->currentData().toInt());
+    //return static_cast<SettingType>(m_comboSetting->currentData().toInt());
+    return static_cast<SettingType>(m_pring->gems[index].set);
 }
 
-int RingSelectorDialogQt::prongCount() const
+int RingSelectorDialogQt::prongCount(int index) const
 {
-    return m_spinProngCount->value();
+    return m_pring->gems[index].prongCount;
 }
 
 void RingSelectorDialogQt::setProfileType(int value)
 {
     m_comboProfile->setCurrentIndex(m_comboProfile->findData(value));
     updateProfilePreview();
-    updateStoneLimits();
+    //updateStoneLimits();
     updatePreview();
+    return;
+}
+
+void RingSelectorDialogQt::setRingEntity(CRingEntity&ent)
+{
+    m_pring = &ent;
 }
 
 void RingSelectorDialogQt::setRingSize(double value)
 {
     m_spinRingSize->setValue(value);
-    updateStoneLimits();
+    //updateStoneLimits();
     updatePreview();
+    return;
 }
 
 void RingSelectorDialogQt::setBandWidth(double value)
 {
     m_spinBandWidth->setValue(value);
-    updateStoneLimits();
+    //updateStoneLimits();
     updatePreview();
 }
 
 void RingSelectorDialogQt::setThickness(double value)
 {
     m_spinThickness->setValue(value);
-    updateStoneLimits();
+    //updateStoneLimits();
     updatePreview();
 }
 
-void RingSelectorDialogQt::setHasStone(bool value)
-{
-    m_checkStone->setChecked(value);
-    updateGemControls();
-    updateStoneLimits();
-    updatePreview();
-}
+//void RingSelectorDialogQt::setHasStone(bool value)
+//{
+//    //m_checkStone->setChecked(value);
+//    updateGemControls();
+//    updateStoneLimits();
+//    updatePreview();
+//}
 
-void RingSelectorDialogQt::setGemType(const QString& value)
-{
-    const int index = m_comboGemType->findData(value);
-    if (index >= 0)
-        m_comboGemType->setCurrentIndex(index);
-    m_currentStoneSizeIndex = 0;
-    applyStoneEntryAt(0);
-    updateStoneLimits();
-    updatePreview();
-}
+//void RingSelectorDialogQt::setGemType(const QString& value)
+//{
+//    const int index = m_comboGemType->findData(value);
+//    if (index >= 0)
+//        m_comboGemType->setCurrentIndex(index);
+//    m_currentStoneSizeIndex = 0;
+//    //applyStoneEntryAt(0);
+//    updateStoneLimits();
+//    updatePreview();
+//}
 
-void RingSelectorDialogQt::setGemDimensions(double length, double width, double height)
-{
-    const QVector<GemSizeEntry>& entries = GemSizeCatalog::entriesForGemType(gemType());
-    if (!entries.isEmpty())
-    {
-        int bestIndex = 0;
-        double bestScore = 1.0e18;
-        for (int i = 0; i < entries.size(); ++i)
-        {
-            const GemSizeEntry& e = entries[i];
-            const double score = std::abs(e.length - length) + std::abs(e.width - width) + std::abs(e.height - height);
-            if (score < bestScore)
-            {
-                bestScore = score;
-                bestIndex = i;
-            }
-        }
-        m_currentStoneSizeIndex = bestIndex;
-        applyStoneEntryAt(bestIndex);
-    }
-    updateStoneLimits();
-    updatePreview();
-}
+//void RingSelectorDialogQt::setGemDimensions(double length, double width, double height)
+//{
+//    const QVector<GemSizeEntry>& entries = GemSizeCatalog::entriesForGemType(gemType());
+//    if (!entries.isEmpty())
+//    {
+//        int bestIndex = 0;
+//        double bestScore = 1.0e18;
+//        for (int i = 0; i < entries.size(); ++i)
+//        {
+//            const GemSizeEntry& e = entries[i];
+//            const double score = std::abs(e.length - length) + std::abs(e.width - width) + std::abs(e.height - height);
+//            if (score < bestScore)
+//            {
+//                bestScore = score;
+//                bestIndex = i;
+//            }
+//        }
+//        m_currentStoneSizeIndex = bestIndex;
+//        //applyStoneEntryAt(bestIndex);
+//    }
+//    updateStoneLimits();
+//    updatePreview();
+//}
 
-void RingSelectorDialogQt::setSettingType(SettingType value)
-{
-    const int index = m_comboSetting->findData(value);
-    if (index >= 0)
-        m_comboSetting->setCurrentIndex(index);
-    updateGemControls();
-    updateStoneLimits();
-    updatePreview();
-}
-
-void RingSelectorDialogQt::setProngCount(int value)
-{
-    m_spinProngCount->setValue(value);
-    updatePreview();
-}
-
-void RingSelectorDialogQt::setGemTypeEnabled(bool enabled)
-{
-    m_gemTypeEditable = enabled;
-    updateGemControls();
-}
+//void RingSelectorDialogQt::setSettingType(SettingType value)
+//{
+//    const int index = m_comboSetting->findData(value);
+//    if (index >= 0)
+//        m_comboSetting->setCurrentIndex(index);
+//    updateGemControls();
+//    updateStoneLimits();
+//    updatePreview();
+//}
+//void RingSelectorDialogQt::setProngCount(int value)
+//{
+//    m_spinProngCount->setValue(value);
+//    updatePreview();
+//}
+//void RingSelectorDialogQt::setGemTypeEnabled(bool enabled)
+//{
+//    m_gemTypeEditable = enabled;
+//    updateGemControls();
+//}
 
 void RingSelectorDialogQt::setSelectedColor(const QColor& color, const QString& name)
 {
     selectPaletteColor(color, name, false);
 }
 
-void RingSelectorDialogQt::openStoneSizeList()
-{
-    const QVector<GemSizeEntry>& entries = GemSizeCatalog::entriesForGemType(gemType());
-    StoneSizeListDialog dialog(gemType(), entries, m_currentStoneSizeIndex, this);
-    if (dialog.exec() == QDialog::Accepted && dialog.selectedIndex() >= 0)
-    {
-        m_currentStoneSizeIndex = dialog.selectedIndex();
-        m_sliderStoneSize->setValue(m_currentStoneSizeIndex);
-        applyStoneEntryAt(m_currentStoneSizeIndex);
-    }
-}
+//void RingSelectorDialogQt::openStoneSizeList()
+//{
+//    const QVector<GemSizeEntry>& entries = GemSizeCatalog::entriesForGemType(gemType());
+//    StoneSizeListDialog dialog(gemType(), entries, m_currentStoneSizeIndex, this);
+//    if (dialog.exec() == QDialog::Accepted && dialog.selectedIndex() >= 0)
+//    {
+//        m_currentStoneSizeIndex = dialog.selectedIndex();
+//        m_sliderStoneSize->setValue(m_currentStoneSizeIndex);
+//        applyStoneEntryAt(m_currentStoneSizeIndex);
+//    }
+//}
 
-void RingSelectorDialogQt::applyStoneEntryAt(int index)
-{
-    const QVector<GemSizeEntry>& entries = GemSizeCatalog::entriesForGemType(gemType());
-    if (entries.isEmpty())
-        return;
-
-    if (index < 0)
-        index = 0;
-    if (index >= entries.size())
-        index = entries.size() - 1;
-
-    m_currentStoneSizeIndex = index;
-    const GemSizeEntry& entry = entries[index];
-    m_spinGemCarat->setValue(entry.carat);
-    m_spinGemLength->setValue(entry.length);
-    m_spinGemWidth->setValue(entry.width);
-    m_spinGemHeight->setValue(entry.height);
-    applyPreviewPixmap(
-        m_labelGemTopView,
-        GemSizeCatalog::createGemTopViewPreview(gemType(), QSize(132, 108)));
-    applyPreviewPixmap(
-        m_labelGemSideView,
-        GemSizeCatalog::createGemSideViewPreview(gemType(), QSize(132, 108)));
-    updateStoneLimits();
-    updatePreview();
-}
+//void RingSelectorDialogQt::applyStoneEntryAt(int index)
+//{
+//    const QVector<GemSizeEntry>& entries = GemSizeCatalog::entriesForGemType(gemType());
+//    if (entries.isEmpty())
+//        return;
+//
+//    if (index < 0)
+//        index = 0;
+//    if (index >= entries.size())
+//        index = entries.size() - 1;
+//
+//    m_currentStoneSizeIndex = index;
+//    const GemSizeEntry& entry = entries[index];
+//    m_spinGemCarat->setValue(entry.carat);
+//    m_spinGemLength->setValue(entry.length);
+//    m_spinGemWidth->setValue(entry.width);
+//    m_spinGemHeight->setValue(entry.height);
+//    applyPreviewPixmap(
+//        m_labelGemTopView,
+//        GemSizeCatalog::createGemTopViewPreview(gemType(), QSize(132, 108)));
+//    applyPreviewPixmap(
+//        m_labelGemSideView,
+//        GemSizeCatalog::createGemSideViewPreview(gemType(), QSize(132, 108)));
+//    updateStoneLimits();
+//    updatePreview();
+//}
 
 void RingSelectorDialogQt::updateProfilePreview()
 {
-    if (m_labelProfilePreview == nullptr)
+    if (m_labelProfilePreview == nullptr || mylib == nullptr)
         return;
+
+    const int type = profileType();
 
     applyPreviewPixmap(
         m_labelProfilePreview,
         GemSizeCatalog::createRingProfilePreview(profileType(), QSize(170, 120)));
-    m_labelProfilePreview->setToolTip(
-        profileType() == 0 ? QString::fromWCharArray(L"Полукруглый профиль") :
-        profileType() == 1 ? QString::fromWCharArray(L"Плоский профиль") :
-        profileType() == 2 ? QString::fromWCharArray(L"Овальный профиль") :
-                             QString::fromWCharArray(L"Вогнутый профиль"));
+    m_labelProfilePreview->setToolTip(mylib->GetName(type));
 }
 
 void RingSelectorDialogQt::applyMetalColorPreset(const QColor& color)
@@ -920,41 +829,42 @@ void RingSelectorDialogQt::selectPaletteColor(const QColor& color, const QString
     m_isUpdating = false;
 }
 
-void RingSelectorDialogQt::updatePreviewVisibility()
-{
-    const bool stoneVisible = hasStone();
-    m_labelGemPreviewTitle->setVisible(stoneVisible);
-    m_labelGemTopView->setVisible(stoneVisible);
-    m_labelGemSideView->setVisible(stoneVisible);
-}
+//void RingSelectorDialogQt::updatePreviewVisibility()
+//{
+//    const bool stoneVisible = hasStone();
+//   /* m_labelGemPreviewTitle->setVisible(stoneVisible);
+//    m_labelGemTopView->setVisible(stoneVisible);
+//    m_labelGemSideView->setVisible(stoneVisible);*/
+//}
 
-double RingSelectorDialogQt::recommendedSeatRadius() const
+double RingSelectorDialogQt::recommendedSeatRadius(int index) const
 {
-    const double seatBase = qMin(gemLength(), gemWidth()) * 0.47;
+    const double seatBase = qMin(gemLength(index), gemWidth(index)) * 0.47;
     return clampValue(seatBase, 0.55, bandWidth() * 0.48);
 }
 
-double RingSelectorDialogQt::recommendedProngRadius() const
+double RingSelectorDialogQt::recommendedProngRadius(int index) const
 {
-    return clampValue(qMin(bandWidth(), gemWidth()) * 0.16, 0.38, 0.95);
+    return clampValue(qMin(bandWidth(), gemWidth(index)) * 0.16, 0.38, 0.95);
 }
 
-double RingSelectorDialogQt::recommendedProngHeight() const
+double RingSelectorDialogQt::recommendedProngHeight(int index) const
 {
-    return clampValue(gemHeight() * 0.72, 0.95, 2.8);
+    return clampValue(gemHeight(index) * 0.72, 0.95, 2.8);
 }
 
-double RingSelectorDialogQt::recommendedBezelHeight() const
+double RingSelectorDialogQt::recommendedBezelHeight(int index) const
 {
-    return clampValue(gemHeight() * 0.84, 0.8, 3.0);
+    return clampValue(gemHeight(index) * 0.84, 0.8, 3.0);
 }
 
-double RingSelectorDialogQt::recommendedBezelThickness() const
+double RingSelectorDialogQt::recommendedBezelThickness(int index) const
 {
-    return clampValue(gemWidth() * 0.08, 0.25, 0.8);
+    return clampValue(gemWidth(index) * 0.08, 0.25, 0.8);
 }
 
 QColor RingSelectorDialogQt::selectedColor() const
 {
     return QColor(m_spinColorR->value(), m_spinColorG->value(), m_spinColorB->value());
 }
+

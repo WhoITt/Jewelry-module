@@ -9,5 +9,7 @@
 
 // Добавьте сюда заголовочные файлы для предварительной компиляции
 #include "framework.h"
+#include <QtGui>
+#include <QtCore>
 
 #endif //PCH_H

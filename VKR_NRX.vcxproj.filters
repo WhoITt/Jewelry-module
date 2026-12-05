@@ -13,6 +13,9 @@
     <Filter Include="res">
       <UniqueIdentifier>{75E0E82F-A20E-4741-9FFE-49D5884C88E5}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Profiles">
+      <UniqueIdentifier>{a0ed6501-bc27-414b-b301-779b3efeabf7}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="VKR_NRX.cpp" />
@@ -50,12 +53,24 @@
       <Filter>Dialogs</Filter>
     </ClCompile>
     <ClCompile Include="pch.cpp" />
+    <ClCompile Include="Dialogs\AddRingProfileDialog.cpp">
+      <Filter>Dialogs</Filter>
+    </ClCompile>
+    <ClCompile Include="Dialogs\ProfilePreviewWidget.cpp">
+      <Filter>Dialogs</Filter>
+    </ClCompile>
+    <ClCompile Include="Dialogs\RingProfileListDialog.cpp">
+      <Filter>Dialogs</Filter>
+    </ClCompile>
+    <ClCompile Include="ProfileLibruary\RingProfileLibrary.cpp">
+      <Filter>Profiles</Filter>
+    </ClCompile>
+    <ClCompile Include="ChangeGemAttachParamsDialog.cpp">
+      <Filter>Dialogs</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="VKR_NRX.h" />
-    <ClInclude Include="Gems\CJewelryGemstone.h">
-      <Filter>Gems</Filter>
-    </ClInclude>
     <ClInclude Include="Gems\CCustomGemstone.h">
       <Filter>Gems</Filter>
     </ClInclude>
@@ -92,6 +107,24 @@
     <ClInclude Include="pch.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="targetver.h" />
+    <ClInclude Include="Dialogs\AddRingProfileDialog.h">
+      <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="Dialogs\ProfilePreviewWidget.h">
+      <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="Dialogs\RingProfileListDialog.h">
+      <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="ProfileLibruary\RingProfileLibrary.h">
+      <Filter>Profiles</Filter>
+    </ClInclude>
+    <ClInclude Include="ChangeGemAttachParamsDialog.h">
+      <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="Gems\CJewelryGemstone.h">
+      <Filter>Gems</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="res\VKR_NRX.rc">

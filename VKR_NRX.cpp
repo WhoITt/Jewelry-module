@@ -13,11 +13,13 @@
 #include "Gems/CPearGemstone.h"
 #include "Gems/CEmeraldGemstone.h"
 #include "Gems/CMarquiseGemstone.h"
-
-
-
+#include "ProfileLibruary/RingProfileLibrary.h"
+#include "Dialogs/AddRingProfileDialog.h"
+#include "ChangeGemAttachParamsDialog.h"
 
 static QApplication* g_pQApp = nullptr;
+std::unique_ptr<RingProfileLibrary> lib;
+
 
 static void addToModelSpaceNc(NcDbObjectId& objId, NcDbEntity* pEnt)
 {
@@ -41,39 +43,29 @@ static bool promptEntityId(const wchar_t* prompt, AcDbObjectId& objectId)
     return acdbGetObjectId(objectId, entName) == Acad::eOk;
 }
 
-static AcGePoint3d recommendedSeatCenter(const AcGePoint3d& ringCenter, double innerRadius, double bandWidth, double thickness)
+static const wchar_t* profileNameRu(RingProfileType profileType) 
 {
-    (void)thickness;
-    const double outerRadius = innerRadius + bandWidth;
-    return ringCenter + AcGeVector3d(0.0, 0.0, outerRadius);
-}
+    QString result = QString::fromWCharArray(L"Нет библиотеки");
 
-static const wchar_t* profileNameRu(CRingEntity::RingProfileType profileType)
-{
-    switch (profileType)
-    {
-    case CRingEntity::kProfileHalfRound:
-        return L"Полукруглый";
-    case CRingEntity::kProfileFlat:
-        return L"Плоский";
-    case CRingEntity::kProfileComfort:
-        return L"Овальный";
-    case CRingEntity::kProfileConcave:
-        return L"Вогнутый";
-    default:
-        return L"Неизвестный";
+    if (lib) {
+        result = lib->GetName(int(profileType));
     }
+
+    static std::wstring cachedStr;
+    cachedStr = result.toStdWString();
+
+    return cachedStr.c_str();
 }
 
-static const wchar_t* settingNameRu(CRingEntity::SettingType settingType)
+static const wchar_t* settingNameRu(SettingType settingType)
 {
     switch (settingType)
     {
-    case CRingEntity::kSettingProng:
+    case kSettingProng:
         return L"Крапановая";
-    case CRingEntity::kSettingBezel:
+    case kSettingBezel:
         return L"Глухая";
-    case CRingEntity::kSettingNone:
+    case kSettingNone:
     default:
         return L"Без закрепки";
     }
@@ -105,29 +97,27 @@ static CJewelryGemstone* createGemstoneByType(
     double width,
     double height);
 
-static void orientAndPlaceGemstone(
-    CJewelryGemstone* pGemstone,
-    const AcGePoint3d& seatCenter,
-    double gemHeight)
-{
-    if (pGemstone == nullptr)
-        return;
-
-    AcDbExtents extents;
-    if (pGemstone->subGetGeomExtents(extents) == Acad::eOk)
-    {
-        const AcGePoint3d currentAnchor(
-            (extents.minPoint().x + extents.maxPoint().x) * 0.5,
-            (extents.minPoint().y + extents.maxPoint().y) * 0.5,
-            extents.minPoint().z);
-        pGemstone->transformBy(AcGeMatrix3d::translation(seatCenter - currentAnchor));
-    }
-    else
-    {
-        const AcGePoint3d fallbackTarget = seatCenter + AcGeVector3d(0.0, 0.0, gemHeight * 0.5);
-        pGemstone->transformBy(AcGeMatrix3d::translation(fallbackTarget - pGemstone->center()));
-    }
-}
+//static void orientAndPlaceGemstone(CJewelryGemstone* pGemstone, const AcGePoint3d& seatCenter, double angleDeg, double gemHeight)
+//{
+//    if (!pGemstone) return;
+//
+//    // 1. Получаем центр камня
+//    AcGePoint3d currentCenter = pGemstone->center();
+//
+//    AcGeMatrix3d baseRot;
+//    baseRot.setToRotation(-M_PI / 2.0, AcGeVector3d::kXAxis, currentCenter); // <--- ПОДБЕРИ ЗНАК
+//    pGemstone->transformBy(baseRot);
+//
+//    // 3. Поворачиваем на угол кольца (вокруг Y)
+//    AcGePoint3d ringCenter(0, 0, 0); // Или m_ring->center(), если он доступен
+//    AcGeMatrix3d angleRot;
+//    angleRot.setToRotation(angleDeg * M_PI / 180.0, AcGeVector3d::kYAxis, ringCenter);
+//    pGemstone->transformBy(angleRot);
+//
+//    // 4. Перемещаем в нужную точку
+//    AcGePoint3d newCenter = pGemstone->center();
+//    pGemstone->transformBy(AcGeMatrix3d::translation(seatCenter - newCenter));
+//}
 
 static CJewelryGemstone* createGemstoneByType(
     const QString& gemType,
@@ -170,22 +160,22 @@ static void updateRingStoneData(
     CRingEntity* pRing,
     const RingSelectorDialogQt& dialog,
     const CJewelryGemstone* pStone,
-    const AcDbObjectId& stoneId)
+    const AcDbObjectId& stoneId, 
+    double angleDeg)
 {
     if (pRing == nullptr || pStone == nullptr)
         return;
+    for (int i = 0; i < pRing->gems.size(); ++i)
+    {
+        pRing->setStoneSeatRadius(dialog.recommendedSeatRadius(i),i);
+        pRing->setStoneDimensions(dialog.gemLength(i), dialog.gemWidth(i), dialog.gemHeight(i),i);
+        pRing->setStoneShapeType(pStone->outlineShape(),i);
 
-    pRing->setStoneSeatRadius(dialog.recommendedSeatRadius());
-    pRing->setStoneDimensions(dialog.gemLength(), dialog.gemWidth(), dialog.gemHeight());
-    pRing->setStoneShapeType(pStone->outlineShape());
+        //pRing->setStoneByAngle(angleDeg,i);
 
-    const AcGePoint3d seatCenter = recommendedSeatCenter(
-        pRing->center(),
-        pRing->innerRadius(),
-        pRing->bandWidth(),
-        pRing->thickness());
-    pRing->setStoneCenter(seatCenter);
-    pRing->setLinkedStoneId(stoneId);
+        //pRing->setLinkedStoneId(stoneId,i);
+    }
+   
 }
 
 static void printGemstoneSummary(
@@ -220,65 +210,66 @@ static void printRingSummary(
     const RingSelectorDialogQt& dialog,
     CJewelryGemstone* pGemstone)
 {
-    const CRingEntity::RingProfileType profileType =
-        static_cast<CRingEntity::RingProfileType>(dialog.profileType());
-    const bool hasStone = profileType != CRingEntity::kProfileConcave && dialog.hasStone();
-    const CRingEntity::SettingType settingType = hasStone
-        ? static_cast<CRingEntity::SettingType>(dialog.settingType())
-        : CRingEntity::kSettingNone;
-    const QColor color = dialog.selectedColor();
+    //const CRingEntity::RingProfileType profileType =
+    //    static_cast<CRingEntity::RingProfileType>(dialog.profileType());
+    //const bool hasStone = profileType != CRingEntity::kProfileConcave && dialog.hasStone();
+    //const CRingEntity::SettingType settingType = hasStone
+    //    ? static_cast<CRingEntity::SettingType>(dialog.settingType())
+    //    : CRingEntity::kSettingNone;
+    //const QColor color = dialog.selectedColor();
+    //acutPrintf(L"\n========================================");
+    //acutPrintf(L"\n%s", title);
+    //acutPrintf(L"\n----------------------------------------");
+    //acutPrintf(L"\nКольцо:");
+    ////acutPrintf(L"\n  Профиль: %s", profileNameRu(profileType));//поменять ,чтоб, во-первых, данные брались из метода, 
+    ////который берет данные из вектора и по ним запрашивает их у бд, во-вторых,
+    ////чтоб можно было вывести названия не только одного профиля
+    ////если профили некоторые повторяются, то повторно не выводить. метод будет возвращать массив строк, а тут они пусть выводятся
+    //acutPrintf(L"\n  Размер кольца: %.1f мм", dialog.ringSize());
+    //acutPrintf(L"\n  Внутренний радиус: %.2f мм", dialog.ringSize() * 0.5);
+    //acutPrintf(L"\n  Ширина шинки: %.2f мм", dialog.bandWidth());
+    //acutPrintf(L"\n  Высота профиля: %.2f мм", dialog.thickness());
+    //acutPrintf(L"\n  Цвет металла: %s (RGB %d, %d, %d)",
+    //    ringColorNameRu(color),
+    //    color.red(),
+    //    color.green(),
+    //    color.blue());
 
-    acutPrintf(L"\n========================================");
-    acutPrintf(L"\n%s", title);
-    acutPrintf(L"\n----------------------------------------");
-    acutPrintf(L"\nКольцо:");
-    acutPrintf(L"\n  Профиль: %s", profileNameRu(profileType));
-    acutPrintf(L"\n  Размер кольца: %.1f мм", dialog.ringSize());
-    acutPrintf(L"\n  Внутренний радиус: %.2f мм", dialog.ringSize() * 0.5);
-    acutPrintf(L"\n  Ширина шинки: %.2f мм", dialog.bandWidth());
-    acutPrintf(L"\n  Высота профиля: %.2f мм", dialog.thickness());
-    acutPrintf(L"\n  Цвет металла: %s (RGB %d, %d, %d)",
-        ringColorNameRu(color),
-        color.red(),
-        color.green(),
-        color.blue());
+    //acutPrintf(L"\nЗакрепка:");
+    //acutPrintf(L"\n  Тип: %s", settingNameRu(settingType));
+    //if (hasStone && settingType == CRingEntity::kSettingProng)
+    //{
+    //    acutPrintf(L"\n  Количество крапанов: %d", dialog.prongCount());
+    //    acutPrintf(L"\n  Радиус/толщина крапана: %.2f мм", dialog.recommendedProngRadius());
+    //    acutPrintf(L"\n  Высота крапана: %.2f мм", dialog.recommendedProngHeight());
+    //    acutPrintf(L"\n  Радиус посадочного места: %.2f мм", dialog.recommendedSeatRadius());
+    //}
+    //else if (hasStone && settingType == CRingEntity::kSettingBezel)
+    //{
+    //    acutPrintf(L"\n  Высота борта: %.2f мм", dialog.recommendedBezelHeight());
+    //    acutPrintf(L"\n  Толщина борта: %.2f мм", dialog.recommendedBezelThickness());
+    //    acutPrintf(L"\n  Радиус посадочного места: %.2f мм", dialog.recommendedSeatRadius());
+    //}
+    //else
+    //{
+    //    acutPrintf(L"\n  Размеры закрепки не используются.");
+    //}
 
-    acutPrintf(L"\nЗакрепка:");
-    acutPrintf(L"\n  Тип: %s", settingNameRu(settingType));
-    if (hasStone && settingType == CRingEntity::kSettingProng)
-    {
-        acutPrintf(L"\n  Количество крапанов: %d", dialog.prongCount());
-        acutPrintf(L"\n  Радиус/толщина крапана: %.2f мм", dialog.recommendedProngRadius());
-        acutPrintf(L"\n  Высота крапана: %.2f мм", dialog.recommendedProngHeight());
-        acutPrintf(L"\n  Радиус посадочного места: %.2f мм", dialog.recommendedSeatRadius());
-    }
-    else if (hasStone && settingType == CRingEntity::kSettingBezel)
-    {
-        acutPrintf(L"\n  Высота борта: %.2f мм", dialog.recommendedBezelHeight());
-        acutPrintf(L"\n  Толщина борта: %.2f мм", dialog.recommendedBezelThickness());
-        acutPrintf(L"\n  Радиус посадочного места: %.2f мм", dialog.recommendedSeatRadius());
-    }
-    else
-    {
-        acutPrintf(L"\n  Размеры закрепки не используются.");
-    }
-
-    if (hasStone)
-    {
-        printGemstoneSummary(
-            L"\nВставка:",
-            dialog.gemType(),
-            pGemstone,
-            dialog.gemLength(),
-            dialog.gemWidth(),
-            dialog.gemHeight());
-    }
-    else
-    {
-        acutPrintf(L"\nВставка: не используется.");
-    }
-
-    acutPrintf(L"\n========================================");
+    //if (hasStone)
+    //{
+    //    printGemstoneSummary(
+    //        L"\nВставка:",
+    //        dialog.gemType(),
+    //        pGemstone,
+    //        dialog.gemLength(),
+    //        dialog.gemWidth(),
+    //        dialog.gemHeight());
+    //}
+    //else
+    //{
+    //    acutPrintf(L"\nВставка: не используется.");
+    //}
+    //acutPrintf(L"\n========================================");
 }
 
 static std::wstring ensureStlExtension(const wchar_t* path)
@@ -418,11 +409,14 @@ void cmdCreateRing()
 {
     if (!g_pQApp)
     {
-        int argc = 0;
-        g_pQApp = new QApplication(argc, nullptr);
+        static int argc = 1;
+        static char arg0[] = "nCad";
+        static char* argv[] = { arg0, nullptr };
+        g_pQApp = new QApplication(argc, argv);
     }
-
-    RingSelectorDialogQt dialog;
+   
+    RingSelectorDialogQt dialog(*lib);
+ 
     if (dialog.exec() != QDialog::Accepted)
     {
         acutPrintf(L"\nОперация отменена.");
@@ -435,7 +429,7 @@ void cmdCreateRing()
         acutPrintf(L"\nТочка вставки не выбрана.");
         return;
     }
-
+  
     const double ringSize = dialog.ringSize();
     const double innerRadius = ringSize * 0.5;
     const double bandWidth = dialog.bandWidth();
@@ -452,85 +446,28 @@ void cmdCreateRing()
         bandWidth,
         thickness
     );
-
-    const CRingEntity::RingProfileType profileType =
-        static_cast<CRingEntity::RingProfileType>(dialog.profileType());
-    const bool allowStoneForProfile = profileType != CRingEntity::kProfileConcave;
-    const bool hasStone = allowStoneForProfile && dialog.hasStone();
-    const CRingEntity::SettingType settingType = hasStone
-        ? static_cast<CRingEntity::SettingType>(dialog.settingType())
-        : CRingEntity::kSettingNone;
-
-    pRing->setProfileType(profileType);
-    pRing->setHasStone(hasStone);
-    pRing->setSettingType(settingType);
+    pRing->setDatabaseDefaults();
+    dialog.setRingEntity(*pRing);
+    const RingProfileType profileType =
+        static_cast<RingProfileType>(dialog.profileType());
+  
+    if (pRing->ProfOfRing.empty()) {
+        RingProfileData firstprof = { 1,profileType,dialog.getAngleOfAddedProf() , bandWidth,thickness};
+        pRing->ProfOfRing.push_back(firstprof);
+    }
+  
     NcCmColor ringColor;
     const QColor qRingColor = dialog.selectedColor();
     ringColor.setRGB(qRingColor.red(), qRingColor.green(), qRingColor.blue());
     pRing->setColor(ringColor);
-
     const AcGePoint3d ringCenter(centerPt[0], centerPt[1], centerPt[2]);
-    const AcGePoint3d seatCenter = recommendedSeatCenter(ringCenter, innerRadius, bandWidth, thickness);
-
-    if (hasStone)
-    {
-        pRing->setStoneCenter(seatCenter);
-        pRing->setStoneSeatRadius(dialog.recommendedSeatRadius());
-        pRing->setProngCount(dialog.prongCount());
-        pRing->setProngRadius(dialog.recommendedProngRadius());
-        pRing->setProngHeight(
-            dialog.settingType() == RingSelectorDialogQt::kSettingBezel
-                ? dialog.recommendedBezelHeight()
-                : dialog.recommendedProngHeight());
-        pRing->setStoneDimensions(dialog.gemLength(), dialog.gemWidth(), dialog.gemHeight());
-    }
-    else
-    {
-        pRing->clearLinkedStoneId();
-    }
-
-    pRing->setDatabaseDefaults();
 
     NcDbObjectId objId;
     addToModelSpaceNc(objId, pRing);
+
     pRing->close();
 
     bool summaryPrinted = false;
-    if (hasStone)
-    {
-        const QString gemType = dialog.gemType();
-        const double gemLength = dialog.gemLength();
-        const double gemWidth = dialog.gemWidth();
-        const double gemHeight = dialog.gemHeight();
-
-        const AcGePoint3d gemCenter = ringCenter;
-        CJewelryGemstone* pGemstone = createGemstoneByType(
-            gemType,
-            gemCenter,
-            gemLength,
-            gemWidth,
-            gemHeight);
-
-        if (pGemstone != nullptr)
-        {
-            orientAndPlaceGemstone(pGemstone, seatCenter, gemHeight);
-            pGemstone->setDatabaseDefaults();
-            NcDbObjectId gemObjId;
-            addToModelSpaceNc(gemObjId, pGemstone);
-
-            CRingEntity* pRingForLink = nullptr;
-            if (acdbOpenObject(pRingForLink, objId, AcDb::kForWrite) == Acad::eOk && pRingForLink != nullptr)
-            {
-                pRingForLink->setStoneShapeType(pGemstone->outlineShape());
-                pRingForLink->setLinkedStoneId(gemObjId);
-                pRingForLink->close();
-            }
-
-            printRingSummary(L"Кольцо создано успешно!", dialog, pGemstone);
-            summaryPrinted = true;
-            pGemstone->close();
-        }
-    }
 
     if (!summaryPrinted)
         printRingSummary(L"Кольцо создано успешно!", dialog, nullptr);
@@ -574,79 +511,59 @@ void cmdAttachStoneToRing()
         return;
     }
 
-    RingSelectorDialogQt dialog;
-    dialog.setProfileType(static_cast<int>(pRing->profileType()));
-    dialog.setRingSize(pRing->innerRadius() * 2.0);
-    dialog.setBandWidth(pRing->bandWidth());
-    dialog.setThickness(pRing->thickness());
-    const bool allowStoneForProfile = pRing->profileType() != CRingEntity::kProfileConcave;
-    dialog.setHasStone(allowStoneForProfile);
-    dialog.setSettingType(static_cast<RingSelectorDialogQt::SettingType>(
-        allowStoneForProfile ? pRing->settingType() : CRingEntity::kSettingNone));
-    dialog.setProngCount(pRing->prongCount());
+    GemData newGem;
+    newGem.stoneId = stoneId;
+    newGem.angle = 0.0;
+    newGem.attachtype = kSettingProng; 
+    newGem.prongCount = 4;
+    newGem.stoneSeatRadius = 1.0;
 
-    dialog.setGemType(QString::fromWCharArray(pGemstone->typeId()));
+    double length = 0.0, width = 0.0, height = 0.0;
+    pGemstone->getDimensions(length, width, height);
+    newGem.stoneLength = length;
+    newGem.stoneWidth = width;
+    newGem.stoneHeight = height;
 
-    double gemLength = 0.0;
-    double gemWidth = 0.0;
-    double gemHeight = 0.0;
-    pGemstone->getDimensions(gemLength, gemWidth, gemHeight);
-    dialog.setGemDimensions(gemLength, gemWidth, gemHeight);
+    newGem.stoneShapeType = pGemstone->outlineShape();
 
-    if (dialog.exec() != QDialog::Accepted)
+    ChangeGemAttachParamsDialog dialog;
+    dialog.setRing(*pRing);
+    dialog.setGemToAttach(newGem);
+
+    if (dialog.exec() == QDialog::Accepted)
     {
-        pGemstone->close();
-        pRing->close();
-        acutPrintf(L"\nПривязка отменена.");
-        return;
+        if (pRing->gems.empty()) return;
+
+        int newGemIndex = pRing->gems.size() - 1;
+        double finalAngle = pRing->gems[newGemIndex].angle;
+        AcGePoint3d targetPos = pRing->getGemPosition(finalAngle);
+
+        AcGeVector3d radial = targetPos - pRing->center();
+        radial.normalize();
+
+        // Ось Z = radial (наружу)
+        AcGeVector3d zAxis = radial;
+        // Ось X = перпендикуляр (например, глобальный Y, скрещенный с radial)
+        AcGeVector3d xAxis = AcGeVector3d::kYAxis.crossProduct(zAxis).normalize();
+        // Ось Y = Z x X
+        AcGeVector3d yAxis = zAxis.crossProduct(xAxis);
+
+        // 2. Строим матрицу, которая ставит камень в точку targetPos с нужными осями
+        AcGeMatrix3d orientMat;
+        orientMat.setCoordSystem(targetPos, xAxis, yAxis, zAxis);
+
+        AcGeVector3d shiftToOrigin(
+            -pGemstone->center().x,
+            -pGemstone->center().y,
+            -pGemstone->center().z
+        );
+        pGemstone->transformBy(AcGeMatrix3d::translation(shiftToOrigin)); 
+        pGemstone->transformBy(orientMat); 
+
+        pRing->gems[newGemIndex].stoneCenter = targetPos;
     }
 
-    const CRingEntity::RingProfileType profileType =
-        static_cast<CRingEntity::RingProfileType>(dialog.profileType());
-    const bool allowStoneAfterDialog = profileType != CRingEntity::kProfileConcave;
-    const bool hasStone = allowStoneAfterDialog && dialog.hasStone();
-    const CRingEntity::SettingType settingType = hasStone
-        ? static_cast<CRingEntity::SettingType>(dialog.settingType())
-        : CRingEntity::kSettingNone;
-
-    pRing->setProfileType(profileType);
-    pRing->setInnerRadius(dialog.ringSize() * 0.5);
-    pRing->setBandWidth(dialog.bandWidth());
-    pRing->setThickness(dialog.thickness());
-    pRing->setHasStone(hasStone);
-    pRing->setSettingType(settingType);
-    NcCmColor ringColor;
-    const QColor qRingColor = dialog.selectedColor();
-    ringColor.setRGB(qRingColor.red(), qRingColor.green(), qRingColor.blue());
-    pRing->setColor(ringColor);
-    pRing->setProngCount(dialog.prongCount());
-    pRing->setProngRadius(dialog.recommendedProngRadius());
-    pRing->setProngHeight(
-        dialog.settingType() == RingSelectorDialogQt::kSettingBezel
-            ? dialog.recommendedBezelHeight()
-            : dialog.recommendedProngHeight());
-    if (hasStone)
-    {
-        pRing->setStoneSeatRadius(dialog.recommendedSeatRadius());
-        pRing->setStoneDimensions(dialog.gemLength(), dialog.gemWidth(), dialog.gemHeight());
-        pRing->setStoneShapeType(pGemstone->outlineShape());
-
-        const AcGePoint3d seatCenter = recommendedSeatCenter(
-            pRing->center(),
-            pRing->innerRadius(),
-            pRing->bandWidth(),
-            pRing->thickness());
-        pRing->setStoneCenter(seatCenter);
-        pRing->setLinkedStoneId(stoneId);
-        pGemstone->setDimensions(dialog.gemLength(), dialog.gemWidth(), dialog.gemHeight());
-        orientAndPlaceGemstone(pGemstone, seatCenter, dialog.gemHeight());
-    }
-    else
-    {
-        pRing->clearLinkedStoneId();
-    }
-
-    printRingSummary(L"Камень привязан к кольцу.", dialog, pGemstone);
+    pRing->recordGraphicsModified();
     pGemstone->close();
     pRing->close();
 }
@@ -728,120 +645,28 @@ void cmdEditRing()
         return;
     }
 
-    AcDbObjectId linkedStoneId = pRing->linkedStoneId();
-    CJewelryGemstone* pLinkedStone = nullptr;
-    QString gemType = "custom";
-    QString originalGemType = "custom";
-    double gemLength = pRing->stoneLength();
-    double gemWidth = pRing->stoneWidth();
-    double gemHeight = pRing->stoneHeight();
-
-    if (!linkedStoneId.isNull() &&
-        acdbOpenObject(pLinkedStone, linkedStoneId, AcDb::kForWrite) == Acad::eOk &&
-        pLinkedStone != nullptr)
-    {
-        gemType = QString::fromWCharArray(pLinkedStone->typeId());
-        originalGemType = gemType;
-        pLinkedStone->getDimensions(gemLength, gemWidth, gemHeight);
-    }
-    else
-    {
-        linkedStoneId = AcDbObjectId::kNull;
-    }
-
-    RingSelectorDialogQt dialog;
+    RingProfileLibrary lib;
+    RingSelectorDialogQt dialog(lib);
     dialog.setWindowTitle(QString::fromWCharArray(L"Редактирование кольца"));
-    dialog.setProfileType(static_cast<int>(pRing->profileType()));
     dialog.setRingSize(pRing->innerRadius() * 2.0);
-    dialog.setBandWidth(pRing->bandWidth());
-    dialog.setThickness(pRing->thickness());
-    dialog.setHasStone(pRing->hasStone() && pRing->profileType() != CRingEntity::kProfileConcave);
-    dialog.setSettingType(static_cast<RingSelectorDialogQt::SettingType>(
-        pRing->hasStone() ? pRing->settingType() : CRingEntity::kSettingNone));
-    dialog.setProngCount(pRing->prongCount());
-    dialog.setGemType(gemType);
-    dialog.setGemDimensions(gemLength, gemWidth, gemHeight);
+    dialog.edit = true;
+    dialog.setRingEntity(*pRing);
+    //dialog.btnEditProfiles->setEnabled(true);
 
     if (dialog.exec() != QDialog::Accepted)
     {
-        if (pLinkedStone != nullptr)
-            pLinkedStone->close();
         pRing->close();
         acutPrintf(L"\nРедактирование кольца отменено.");
         return;
     }
 
-    const CRingEntity::RingProfileType profileType =
-        static_cast<CRingEntity::RingProfileType>(dialog.profileType());
-    const bool hasStone = profileType != CRingEntity::kProfileConcave && dialog.hasStone();
-
-    pRing->setProfileType(profileType);
     pRing->setInnerRadius(dialog.ringSize() * 0.5);
-    pRing->setBandWidth(dialog.bandWidth());
-    pRing->setThickness(dialog.thickness());
-    pRing->setHasStone(hasStone);
-    pRing->setSettingType(hasStone
-        ? static_cast<CRingEntity::SettingType>(dialog.settingType())
-        : CRingEntity::kSettingNone);
+  
     applyRingDialogColor(pRing, dialog);
-    pRing->setProngCount(dialog.prongCount());
-    pRing->setProngRadius(dialog.recommendedProngRadius());
-    pRing->setProngHeight(
-        dialog.settingType() == RingSelectorDialogQt::kSettingBezel
-            ? dialog.recommendedBezelHeight()
-            : dialog.recommendedProngHeight());
 
+    pRing->recordGraphicsModified();
     bool summaryPrinted = false;
-    if (hasStone)
-    {
-        if (pLinkedStone != nullptr && dialog.gemType() != originalGemType)
-        {
-            pLinkedStone->erase();
-            pLinkedStone->close();
-            pLinkedStone = nullptr;
-            linkedStoneId = AcDbObjectId::kNull;
-        }
-
-        if (pLinkedStone == nullptr)
-        {
-            pLinkedStone = createGemstoneByType(
-                dialog.gemType(),
-                pRing->center(),
-                dialog.gemLength(),
-                dialog.gemWidth(),
-                dialog.gemHeight());
-
-            if (pLinkedStone != nullptr)
-            {
-                orientAndPlaceGemstone(
-                    pLinkedStone,
-                    recommendedSeatCenter(pRing->center(), pRing->innerRadius(), pRing->bandWidth(), pRing->thickness()),
-                    dialog.gemHeight());
-                pLinkedStone->setDatabaseDefaults();
-                addToModelSpaceNc(linkedStoneId, pLinkedStone);
-            }
-        }
-
-        if (pLinkedStone != nullptr)
-        {
-            pLinkedStone->setDimensions(dialog.gemLength(), dialog.gemWidth(), dialog.gemHeight());
-            orientAndPlaceGemstone(
-                pLinkedStone,
-                recommendedSeatCenter(pRing->center(), pRing->innerRadius(), pRing->bandWidth(), pRing->thickness()),
-                dialog.gemHeight());
-            updateRingStoneData(pRing, dialog, pLinkedStone, linkedStoneId);
-            printRingSummary(L"Кольцо обновлено!", dialog, pLinkedStone);
-            summaryPrinted = true;
-            pLinkedStone->close();
-        }
-    }
-    else
-    {
-        pRing->clearLinkedStoneId();
-        if (pLinkedStone != nullptr)
-            pLinkedStone->close();
-    }
-
+ 
     if (!summaryPrinted)
         printRingSummary(L"Кольцо обновлено!", dialog, nullptr);
 
@@ -875,8 +700,10 @@ void cmdExportRingStl()
     const std::wstring filePath = ensureStlExtension(pathBuffer);
     AcGePoint3dArray vertices;
     AcArray<Adesk::Int32> faceList;
-    pRing->buildRingGeometry(vertices, faceList);
-
+    
+        pRing->buildRingGeometry(vertices, faceList);
+   
+ 
     int triangleCount = 0;
     const bool ok = writeRingGeometryToStl(filePath, vertices, faceList, triangleCount);
     pRing->close();
@@ -896,10 +723,9 @@ void cmdExportRingStl()
     acutPrintf(L"\nКоличество треугольников: %d", triangleCount);
     acutPrintf(L"\n========================================");
 }
+
 void initCustomClasses()
 {
-    
-    
     CJewelryGemstone::rxInit();
     CCustomGemstone::rxInit();
     CPrincessGemstone::rxInit();
@@ -926,6 +752,7 @@ void uninitCustomClasses()
     deleteAcRxClass(CRingEntity::desc());
     acutPrintf(L"\n Класс CCustomGemstone удален");
 }
+
 void cmdInsertGemstone()
 {
     if (!g_pQApp)
@@ -947,12 +774,8 @@ void cmdInsertGemstone()
         int len = gemType.toWCharArray(typeBuf);
         typeBuf[len] = 0;
 
-
-
-  
         for (int i = 0; i < quantity; i++)
         {
-            // Запросить точку вставки
             ads_point pt;
             wchar_t prompt[256];
             swprintf(prompt, 256, L"\nУкажите точку вставки камня %d из %d: ", i + 1, quantity);
@@ -960,7 +783,7 @@ void cmdInsertGemstone()
             if (acedGetPoint(NULL, prompt, pt) != RTNORM)
             {
                 acutPrintf(L"\n✗ Отменено пользователем\n");
-                break;  // Выход из цикла при отмене
+                break; 
             }
 
             AcGePoint3d center(pt[0], pt[1], pt[2]);
@@ -993,7 +816,105 @@ void cmdInsertGemstone()
     }
 }
 
+void cmdAddExtraProfile()
+{
+    if (!g_pQApp)
+    {
+        static int argc = 1;
+        static char arg0[] = "ncad";
+        static char* argv[] = { arg0, nullptr };
+        g_pQApp = new QApplication(argc, argv);
+    }
 
+    AddRingProfileDialog dlg;
+    SetWindowLongPtr((HWND)dlg.winId(), GWLP_HWNDPARENT, (LONG_PTR)adsw_acadMainWnd());
+    dlg.setRingProfileLibruary(*lib);
+
+    RingProfileData newprof;
+   
+    int res = dlg.exec();
+    AcDbObjectId rId = dlg.GetRingId();
+    int selected = dlg.selectedProfileType();
+    double angle = dlg.getAngleOnCircle();
+    if (res==AddRingProfileDialog::kCreateRing)
+    {
+        cmdCreateRing();
+		return;
+  
+    }
+
+    else if (res == AddRingProfileDialog::kResultSelectRing)
+    {
+        CRingEntity* ring = nullptr;
+        if (acdbOpenObject(ring, rId, NcDb::kForWrite) != Acad::eOk)
+        {
+            acutPrintf(L"\nНе удалось открыть кольцо для записи.");
+            return;
+        }
+        bool isTooClose = false;
+        for (const auto& prof : ring->ProfOfRing) {
+            double diff = std::abs(angle - prof.angle);
+            if (diff > 180.0) diff = 360.0 - diff; 
+            if (diff < 5.0) { 
+                isTooClose = true;
+                break;
+            }
+        }
+
+        if (isTooClose) {
+            acutPrintf(L"\nОшибка: на этом угле уже есть профиль или он слишком близко!");
+            ring->close();
+            return;
+        }
+
+        ring->AddExtraProfile(selected, angle, 2.8, 2.2);
+        ring->close();
+    }
+}
+
+void cmdMoveGemOnRing()
+{
+    if (!g_pQApp)
+    {
+        int argc = 0;
+        g_pQApp = new QApplication(argc, nullptr);
+    }
+
+    AcDbObjectId ringId;
+    if (!promptEntityId(L"\nВыберите кольцо для редактирования камней: ", ringId))
+    {
+        acutPrintf(L"\nКольцо не выбрано.");
+        return;
+    }
+
+    CRingEntity* pRing = nullptr;
+    if (acdbOpenObject(pRing, ringId, AcDb::kForWrite) != Acad::eOk || pRing == nullptr)
+    {
+        acutPrintf(L"\nНе удалось открыть кольцо.");
+        return;
+    }
+
+    if (pRing->gems.empty())
+    {
+        acutPrintf(L"\nУ этого кольца нет камней для редактирования.");
+        pRing->close();
+        return;
+    }
+
+    // 3. Открываем диалог и передаем ему ВЕСЬ МАССИВ
+    ChangeGemAttachParamsDialog dialog;
+    dialog.setGemArray(pRing->gems);
+
+    if (dialog.exec() == QDialog::Accepted)
+    {
+        // 5. Обязательно пересчитываем позиции камней и перерисовываем
+        // (если у тебя есть метод updateAllStones)
+        // pRing->updateAllStones(); 
+        pRing->recordGraphicsModified();
+    }
+
+    pRing->close();
+}
 
 extern "C" __declspec(dllexport) AcRx::AppRetCode
 ncrxEntryPoint(AcRx::AppMsgCode msg, void* appId)
@@ -1006,6 +927,7 @@ ncrxEntryPoint(AcRx::AppMsgCode msg, void* appId)
         acrxDynamicLinker->registerAppMDIAware(appId);
 
         initCustomClasses();
+        lib = std::make_unique<RingProfileLibrary>();
 
         acedRegCmds->addCommand(
             L"VKR_GEMSTONE",
@@ -1055,9 +977,25 @@ ncrxEntryPoint(AcRx::AppMsgCode msg, void* appId)
             cmdExportRingStl
         );
 
+        acedRegCmds->addCommand(
+            L"VKR_JEWELRY_COMMANDS",
+            L"RINGPROFILE",
+            L"RINGPROFILE",
+            ACRX_CMD_MODAL,
+            cmdAddExtraProfile
+        );
+
+        acedRegCmds->addCommand(
+            L"VKR_GEMSTONE",
+            L"MOVEGEM",
+            L"MOVEGEM",
+            ACRX_CMD_MODAL,
+            cmdMoveGemOnRing
+        );
+
         acutPrintf(L"\nVKR NRX Application v4.0 загружено");
         acutPrintf(L"\nДоступные команды:");
-        acutPrintf(L"\n  GEM / RING / ATTACHSTONE / EDITGEM / EDITRING / EXPORTSTL");
+        acutPrintf(L"\n  GEM / RING / ATTACHSTONE / EDITGEM / EDITRING / EXPORTSTL / RINGPROFILE / MOVEGEM ");
 
         break;
     }

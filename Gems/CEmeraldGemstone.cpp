@@ -430,13 +430,13 @@ Acad::ErrorStatus CEmeraldGemstone::subMoveGripPointsAt(
 
     return Acad::eOk;
 }
-
-Acad::ErrorStatus CEmeraldGemstone::subTransformBy(const AcGeMatrix3d& xform)
-{
-    assertWriteEnabled();
-    m_center.transformBy(xform);
-    return Acad::eOk;
-}
+//
+//Acad::ErrorStatus CEmeraldGemstone::subTransformBy(const AcGeMatrix3d& xform)
+//{
+//    assertWriteEnabled();
+//    m_center.transformBy(xform);
+//    return Acad::eOk;
+//}
 
 Acad::ErrorStatus CEmeraldGemstone::subGetGeomExtents(AcDbExtents& extents) const
 {

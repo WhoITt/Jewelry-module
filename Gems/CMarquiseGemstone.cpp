@@ -464,12 +464,12 @@ Acad::ErrorStatus CMarquiseGemstone::subMoveGripPointsAt(
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CMarquiseGemstone::subTransformBy(const AcGeMatrix3d& xform)
-{
-    assertWriteEnabled();
-    m_center.transformBy(xform);
-    return Acad::eOk;
-}
+//Acad::ErrorStatus CMarquiseGemstone::subTransformBy(const AcGeMatrix3d& xform)
+//{
+//    assertWriteEnabled();
+//    m_center.transformBy(xform);
+//    return Acad::eOk;
+//}
 
 Acad::ErrorStatus CMarquiseGemstone::subGetGeomExtents(AcDbExtents& extents) const
 {

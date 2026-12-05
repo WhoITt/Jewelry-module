@@ -1,8 +1,9 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "CRingEntity.h"
-#include "Gems/CJewelryGemstone.h"
+#include "../Gems/CJewelryGemstone.h"
 #include <algorithm>
 #include <cmath>
+#include "../ProfileLibruary/RingProfileLibrary.h"
 
 #ifdef min
 #undef min
@@ -56,48 +57,16 @@ void appendTriangle(
     faceList.append(b);
     faceList.append(c);
 }
-
-void appendProfileArc(
-    AcGePoint3dArray& profilePoints,
-    const AcGePoint3d& center,
-    double radius,
-    double startAngle,
-    double endAngle,
-    int segments)
-{
-    for (int i = 0; i <= segments; ++i)
-    {
-        const double t = static_cast<double>(i) / segments;
-        const double angle = startAngle + (endAngle - startAngle) * t;
-        profilePoints.append(AcGePoint3d(
-            center.x + radius * std::cos(angle),
-            center.y + radius * std::sin(angle),
-            0.0));
-    }
-}
 }
 
 CRingEntity::CRingEntity()
     : NcDbEntity()
     , m_center(AcGePoint3d::kOrigin)
     , m_innerRadius(9.0)
-    , m_bandWidth(2.8)
-    , m_thickness(2.2)
-    , m_profileType(kProfileHalfRound)
-    , m_stoneCenter(0.0, 0.0, 10.4)
-    , m_stoneSeatRadius(1.0)
-    , m_hasStone(false)
-    , m_settingType(kSettingNone)
-    , m_prongCount(4)
-    , m_prongRadius(0.48)
-    , m_prongHeight(1.15)
-    , m_stoneLength(2.4)
-    , m_stoneWidth(2.4)
-    , m_stoneHeight(1.7)
     , m_railStoneCount(0)
-    , m_stoneShapeType(CJewelryGemstone::kOutlineRound)
-    , m_linkedStoneId(AcDbObjectId::kNull)
 {
+    ProfOfRing.clear();
+    gems.clear();
 }
 
 CRingEntity::CRingEntity(
@@ -108,27 +77,125 @@ CRingEntity::CRingEntity(
     : NcDbEntity()
     , m_center(center)
     , m_innerRadius(clampPositive(innerRadius, 9.0))
-    , m_bandWidth(clampPositive(bandWidth, 2.8))
-    , m_thickness(clampPositive(thickness, 2.2))
-    , m_profileType(kProfileHalfRound)
-    , m_stoneCenter(center + AcGeVector3d(0.0, 0.0, innerRadius + bandWidth))
-    , m_stoneSeatRadius(std::min(1.0, clampPositive(bandWidth, 2.8) * 0.35))
-    , m_hasStone(false)
-    , m_settingType(kSettingNone)
-    , m_prongCount(4)
-    , m_prongRadius(0.48)
-    , m_prongHeight(1.15)
-    , m_stoneLength(2.4)
-    , m_stoneWidth(2.4)
-    , m_stoneHeight(1.7)
     , m_railStoneCount(0)
-    , m_stoneShapeType(CJewelryGemstone::kOutlineRound)
-    , m_linkedStoneId(AcDbObjectId::kNull)
 {
+    ProfOfRing.clear();
+    gems.clear();
 }
 
 CRingEntity::~CRingEntity()
 {
+
+}
+
+Acad::ErrorStatus CRingEntity::AddGem(GemData gem)
+{
+    assertWriteEnabled();
+    gems.push_back(gem);
+    return Acad::eOk;
+}
+
+//Acad::ErrorStatus CRingEntity::setUpdatedProfList(std::vector<RingProfileData>newprofs)
+//{
+//    assertWriteEnabled();
+//    ProfOfRing.clear();
+//    ProfOfRing = newprofs;
+//    recordGraphicsModified();
+//    return Acad::eOk;
+//}
+
+const std::vector<RingProfileData>& CRingEntity::getProfList() const
+{
+    return ProfOfRing; 
+}
+
+void CRingEntity::getSurroundingProfiles(double angleRad,
+    const RingProfileData*& profA,
+    const RingProfileData*& profB,
+    double& t) const
+{
+    profA = nullptr;
+    profB = nullptr;
+    t = 0.0;
+
+    if (ProfOfRing.empty()) return;
+
+    double angleDeg = angleRad * 180.0 / M_PI;
+    angleDeg = std::fmod(angleDeg, 360.0);
+    if (angleDeg < 0.0) angleDeg += 360.0;
+
+    for (size_t i = 0; i < ProfOfRing.size(); ++i) {
+        const auto& current = ProfOfRing[i];
+        const auto& next = ProfOfRing[(i + 1) % ProfOfRing.size()];
+
+        double a1 = current.angle;
+        double a2 = next.angle;
+        double p = angleDeg;
+
+        if (a2 < a1) a2 += 360.0;
+        if (p < a1) p += 360.0;
+
+        if (p >= a1 && p <= a2) {
+            profA = &current;
+            profB = &next;
+
+            double deltaAngle = a2 - a1;
+            t = (deltaAngle > 1e-6) ? ((p - a1) / deltaAngle) : 0.0;
+            return;
+        }
+    }
+}
+
+AcGePoint3d CRingEntity::getGemPosition(double angleDeg) const {
+    double rad = angleDeg * M_PI / 180.0;
+    double thickness = getThicknessAtAngle(rad);
+    double radius = m_innerRadius + thickness;
+    //double liftY = thickness;// *0.5;
+
+    return m_center + AcGeVector3d(
+        radius * std::cos(rad),
+        0.0, 
+        radius * std::sin(rad)
+    );
+}
+
+double CRingEntity::getWidthAtAngle(double angleRad) const
+{
+    if (ProfOfRing.empty()) return 2.8; 
+
+    const RingProfileData* profA = nullptr;
+    const RingProfileData* profB = nullptr;
+    double t = 0.0;
+
+    getSurroundingProfiles(angleRad, profA, profB, t);
+
+    if (profA && profB) {
+        return profA->widthScale * (1.0 - t) + profB->widthScale * t;
+    }
+    return ProfOfRing[0].widthScale; 
+}
+
+double CRingEntity::getThicknessAtAngle(double angleRad) const
+{
+    if (ProfOfRing.empty()) return 2.2; 
+
+    const RingProfileData* profA = nullptr;
+    const RingProfileData* profB = nullptr;
+    double t = 0.0;
+
+    getSurroundingProfiles(angleRad, profA, profB, t);
+
+    if (profA && profB) {
+        return profA->thickScale * (1.0 - t) + profB->thickScale * t;
+    }
+    return ProfOfRing[0].thickScale; 
+}
+
+Acad::ErrorStatus CRingEntity::setStoneByAngle(double angleDeg, int index)
+{
+    assertWriteEnabled();
+    updateSeatCenterFromCurrentRing(angleDeg, index); 
+    return Acad::eOk;
 }
 
 Acad::ErrorStatus CRingEntity::setCenter(const AcGePoint3d& center)
@@ -147,135 +214,131 @@ Acad::ErrorStatus CRingEntity::setInnerRadius(double radius)
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setBandWidth(double width)
+Acad::ErrorStatus CRingEntity::AddExtraProfile( int type, double angle, double ws, double ts)
+{
+    assertWriteEnabled();
+    if (type < 0 || type >= 4)
+        return Acad::eInvalidInput;
+    int num = ProfOfRing.size();
+    RingProfileData rpd = { num, type, angle, ws, ts };
+    ProfOfRing.push_back(rpd);
+    recordGraphicsModified();     
+    return Acad::eOk;
+}
+
+Acad::ErrorStatus CRingEntity::setBandWidth(int index, double width)
 {
     assertWriteEnabled();
     if (width <= 0.0)
         return Acad::eInvalidInput;
-    m_bandWidth = width;
+    ProfOfRing[index].widthScale = width;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setThickness(double thickness)
+Acad::ErrorStatus CRingEntity::setThickness(int index, double thickness)
 {
     assertWriteEnabled();
     if (thickness <= 0.0)
         return Acad::eInvalidInput;
-    m_thickness = thickness;
+    ProfOfRing[index].thickScale = thickness;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setProfileType(RingProfileType type)
+Acad::ErrorStatus CRingEntity::setRingProfileLibruary(RingProfileLibrary& plib)
 {
     assertWriteEnabled();
-    if (type < kProfileHalfRound || type > kProfileConcave)
-        return Acad::eInvalidInput;
-    m_profileType = type;
+    lib = &plib;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setStoneCenter(const AcGePoint3d& center)
+Acad::ErrorStatus CRingEntity::setStoneCenter(const AcGePoint3d& center,int index)
 {
     assertWriteEnabled();
-    m_stoneCenter = center;
+    gems[index].stoneCenter = center;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setStoneSeatRadius(double radius)
+Acad::ErrorStatus CRingEntity::setStoneSeatRadius(double radius, int index)
 {
     assertWriteEnabled();
     if (radius <= 0.0)
         return Acad::eInvalidInput;
-    m_stoneSeatRadius = radius;
+    gems[index].stoneSeatRadius = radius;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setHasStone(bool value)
-{
-    assertWriteEnabled();
-    m_hasStone = value;
-    return Acad::eOk;
-}
-
-Acad::ErrorStatus CRingEntity::setSettingType(SettingType type)
+Acad::ErrorStatus CRingEntity::setSettingType(SettingType type, int index)
 {
     assertWriteEnabled();
 
     if (type < kSettingNone || type > kSettingBezel)
         return Acad::eInvalidInput;
 
-    m_settingType = type;
+    gems[index].set = type;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setProngCount(int count)
+Acad::ErrorStatus CRingEntity::setProngCount(int count,int index)
 {
     assertWriteEnabled();
     if (count < 3 || count > 12)
         return Acad::eInvalidInput;
-    m_prongCount = count;
+    gems[index].prongCount = count;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setProngRadius(double radius)
+Acad::ErrorStatus CRingEntity::setProngRadius(double radius,int index)
 {
     assertWriteEnabled();
     if (radius <= 0.0)
         return Acad::eInvalidInput;
-    m_prongRadius = radius;
+    gems[index].prongRadius = radius;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setProngHeight(double height)
+Acad::ErrorStatus CRingEntity::setProngHeight(double height,int index)
 {
     assertWriteEnabled();
     if (height <= 0.0)
         return Acad::eInvalidInput;
-    m_prongHeight = height;
+    gems[index].prongHeight = height;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setStoneDimensions(double length, double width, double height)
+Acad::ErrorStatus CRingEntity::setStoneDimensions(double length, double width, double height,int index)
 {
     assertWriteEnabled();
     if (length <= 0.0 || width <= 0.0 || height <= 0.0)
         return Acad::eInvalidInput;
-    m_stoneLength = length;
-    m_stoneWidth = width;
-    m_stoneHeight = height;
+    gems[index].stoneLength = length;
+    gems[index].stoneWidth = width;
+    gems[index].stoneHeight = height;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setStoneShapeType(StoneShapeType type)
+Acad::ErrorStatus CRingEntity::setStoneShapeType(StoneShapeType type,int index)
 {
     assertWriteEnabled();
     if (type < CJewelryGemstone::kOutlineRound || type > CJewelryGemstone::kOutlinePear)
         return Acad::eInvalidInput;
-    m_stoneShapeType = type;
+    
+    gems[index].stoneShapeType = type;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::setLinkedStoneId(const AcDbObjectId& id)
+Acad::ErrorStatus CRingEntity::setLinkedStoneId(const AcDbObjectId& id,int index)
 {
     assertWriteEnabled();
-    m_linkedStoneId = id;
+    gems[index].stoneId = id;
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CRingEntity::clearLinkedStoneId()
+AcGePoint3d CRingEntity::sweepProfilePoint(double sweepRadius, double localX, double localZ, double angleRad) const
 {
-    assertWriteEnabled();
-    m_linkedStoneId = AcDbObjectId::kNull;
-    return Acad::eOk;
-}
-
-AcGePoint3d CRingEntity::sweepProfilePoint(double sweepRadius, double localX, double localZ, int segment) const
-{
-    const double angle = (2.0 * M_PI * segment) / kRingSegmentCount;
     return m_center + AcGeVector3d(
-        (sweepRadius + localX) * std::cos(angle),
+        (sweepRadius + localX) * std::cos(angleRad),
         localZ,
-        (sweepRadius + localX) * std::sin(angle)
+        (sweepRadius + localX) * std::sin(angleRad)
     );
 }
 
@@ -293,119 +356,46 @@ void CRingEntity::appendQuad(
     faceList.append(d);
 }
 
-void CRingEntity::buildProfileContour(AcGePoint3dArray& profilePoints) const
+void CRingEntity::buildProfileContour(AcGePoint3dArray& profilePoints,int ID) const
 {
-    profilePoints.setLogicalLength(0);
-
-    const double halfWidth = m_bandWidth * 0.5;
-    const double halfHeight = m_thickness * 0.5;
-    const int arcSegments = 10;
-
-    if (m_profileType == kProfileFlat)
-    {
-        const double cornerRadius = clampValue(
-            std::min(m_bandWidth, m_thickness) * 0.08,
-            0.04,
-            0.18);
-        const int cornerSegments = 3;
-
-        appendProfileArc(
-            profilePoints,
-            AcGePoint3d(halfWidth - cornerRadius, -halfHeight + cornerRadius, 0.0),
-            cornerRadius,
-            -M_PI * 0.5,
-            0.0,
-            cornerSegments);
-        appendProfileArc(
-            profilePoints,
-            AcGePoint3d(halfWidth - cornerRadius, halfHeight - cornerRadius, 0.0),
-            cornerRadius,
-            0.0,
-            M_PI * 0.5,
-            cornerSegments);
-        appendProfileArc(
-            profilePoints,
-            AcGePoint3d(-halfWidth + cornerRadius, halfHeight - cornerRadius, 0.0),
-            cornerRadius,
-            M_PI * 0.5,
-            M_PI,
-            cornerSegments);
-        appendProfileArc(
-            profilePoints,
-            AcGePoint3d(-halfWidth + cornerRadius, -halfHeight + cornerRadius, 0.0),
-            cornerRadius,
-            M_PI,
-            M_PI * 1.5,
-            cornerSegments);
+    if (ID < 0 || ID >= ProfOfRing.size() || !lib) {
+        profilePoints.setLogicalLength(0); // Возвращаем пустой контур
         return;
     }
-
-    if (m_profileType == kProfileComfort)
-    {
-        for (int i = 0; i < 20; ++i)
-        {
-            const double angle = (2.0 * M_PI * i) / 20.0;
-            profilePoints.append(AcGePoint3d(
-                halfWidth * std::cos(angle),
-                halfHeight * std::sin(angle),
-                0.0));
-        }
-        return;
-    }
-
-    if (m_profileType == kProfileConcave)
-    {
-        profilePoints.append(AcGePoint3d(-halfWidth, -halfHeight, 0.0));
-        profilePoints.append(AcGePoint3d(halfWidth, -halfHeight, 0.0));
-        for (int i = 1; i < arcSegments; ++i)
-        {
-            const double t = static_cast<double>(i) / arcSegments;
-            const double z = -halfHeight + 2.0 * halfHeight * t;
-            const double curve = std::sin(t * M_PI);
-            const double x = halfWidth - m_bandWidth * 0.28 * curve;
-            profilePoints.append(AcGePoint3d(x, z, 0.0));
-        }
-        profilePoints.append(AcGePoint3d(halfWidth, halfHeight, 0.0));
-        profilePoints.append(AcGePoint3d(-halfWidth, halfHeight, 0.0));
-        return;
-    }
-
-    profilePoints.append(AcGePoint3d(-halfWidth, -halfHeight, 0.0));
-    for (int i = 0; i <= arcSegments; ++i)
-    {
-        const double angle = -M_PI * 0.5 + (M_PI * i / arcSegments);
-        const double x = -halfWidth + m_bandWidth * (0.5 + 0.5 * std::cos(angle));
-        const double z = halfHeight * std::sin(angle);
-        profilePoints.append(AcGePoint3d(x, z, 0.0));
-    }
-    profilePoints.append(AcGePoint3d(-halfWidth, halfHeight, 0.0));
+        lib->ReturnProfileGeometry(ProfOfRing[ID].type, ProfOfRing[ID].widthScale, ProfOfRing[ID].thickScale, profilePoints);
+    
 }
 
+//нигде не вызывается
 void CRingEntity::appendProngCylinder(
     const AcGePoint3d& baseCenter,
     AcGePoint3dArray& vertices,
-    AcArray<Adesk::Int32>& faceList) const
+    AcArray<Adesk::Int32>& faceList, int index) const
 {
     const int startIndex = vertices.length();
-    const double shoulderZ = baseCenter.z + m_prongHeight * 0.62;
-    const double topZ = baseCenter.z + m_prongHeight;
-    AcGeVector3d inward = m_stoneCenter - baseCenter;
+    const double shoulderZ = baseCenter.z + gems[index].prongHeight * 0.62;
+    const double topZ = baseCenter.z + gems[index].prongHeight;
+    //направление наклона штифта к камню
+    AcGeVector3d inward = gems[index].stoneCenter - baseCenter;
     inward.z = 0.0;
     if (inward.length() > 1.0e-6)
         inward.normalize();
-
-    const AcGeVector3d topOffset = inward * (m_prongRadius * 0.42);
-    const double radii[3] = { m_prongRadius * 1.55, m_prongRadius * 1.18, m_prongRadius * 0.72 };
+    //на сколько сместится верхушка штифта к камню
+    const AcGeVector3d topOffset = inward * (gems[index].prongRadius * 0.42);
+    //радиусы окружностей на трех уровнях
+    const double radii[3] = { gems[index].prongRadius * 1.55, gems[index].prongRadius * 1.18,gems[index].prongRadius * 0.72 };
+    //высоты на трех уровнях
     const double zLevels[3] = { baseCenter.z, shoulderZ, topZ };
+    //горизонтальные сдвиги каждого уровня
     const AcGeVector3d offsets[3] = {
         AcGeVector3d(0.0, 0.0, 0.0),
-        inward * (m_prongRadius * 0.08),
+        inward * (gems[index].prongRadius * 0.08),
         topOffset
     };
 
-    for (int level = 0; level < 3; ++level)
+    for (int level = 0; level < 3; ++level)//цик по трем уровням
     {
-        for (int i = 0; i < kProngSegmentCount; ++i)
+        for (int i = 0; i < kProngSegmentCount; ++i)//цикл по трем сегметнам
         {
             const double angle = (2.0 * M_PI * i) / kProngSegmentCount;
             const double dx = radii[level] * std::cos(angle);
@@ -416,14 +406,16 @@ void CRingEntity::appendProngCylinder(
                 zLevels[level]));
         }
     }
-
+    //строим боковую поверхность поясами
     for (int level = 0; level < 2; ++level)
     {
         const int levelStart = startIndex + level * kProngSegmentCount;
         const int nextLevelStart = levelStart + kProngSegmentCount;
+        //замыкаем окружности
         for (int i = 0; i < kProngSegmentCount; ++i)
         {
             const int next = (i + 1) % kProngSegmentCount;
+            //4 вершины задают 4хугольник
             appendQuad(
                 faceList,
                 levelStart + i,
@@ -432,9 +424,10 @@ void CRingEntity::appendProngCylinder(
                 nextLevelStart + i);
         }
     }
-
+    //доб центральную точку нижнего основания
     const int bottomCenterIndex = vertices.length();
     vertices.append(AcGePoint3d(baseCenter.x, baseCenter.y, baseCenter.z));
+    //доб центр верхнего основания ,смещенного на офсет
     const int topCenterIndex = vertices.length();
     vertices.append(AcGePoint3d(
         baseCenter.x + topOffset.x,
@@ -443,6 +436,7 @@ void CRingEntity::appendProngCylinder(
 
     const int bottomStart = startIndex;
     const int topStart = startIndex + 2 * kProngSegmentCount;
+    //основания разбиваются на треугольники
     for (int i = 0; i < kProngSegmentCount; ++i)
     {
         const int next = (i + 1) % kProngSegmentCount;
@@ -451,24 +445,25 @@ void CRingEntity::appendProngCylinder(
     }
 }
 
+//глухая закрепка
 void CRingEntity::appendBezelGeometry(
     AcGePoint3dArray& vertices,
-    AcArray<Adesk::Int32>& faceList) const
+    AcArray<Adesk::Int32>& faceList,int index) const
 {
-    if (!m_hasStone || m_settingType != kSettingBezel)
+    if (gems.empty())
         return;
 
     const int startIndex = vertices.length();
     const int segments = 48;
-    const double minStoneSize = std::max(0.2, std::min(m_stoneLength, m_stoneWidth));
-    const double wallThickness = clampValue(std::max(m_prongRadius * 0.78, minStoneSize * 0.045), 0.18, 0.48);
+    const double minStoneSize = std::max(0.2, std::min(gems[index].stoneLength, gems[index].stoneWidth));
+    const double wallThickness = clampValue(std::max(gems[index].prongRadius * 0.78, minStoneSize * 0.045), 0.18, 0.48);
     const double stoneClearance = clampValue(minStoneSize * 0.01, 0.02, 0.06);
-    const double visibleTopZ = m_stoneCenter.z + m_stoneHeight * 0.86;
-    const double bezelWallHeight = clampValue(m_stoneHeight * 0.78, 0.8, 3.2);
+    const double visibleTopZ = gems[index].stoneCenter.z + gems[index].stoneHeight * 0.86;
+    const double bezelWallHeight = clampValue(gems[index].stoneHeight    * 0.78, 0.8, 3.2);
     const double supportDepth = clampValue(bezelWallHeight * 0.9, 0.45, 1.6);
     const double supportScale = 0.58;
-    const double supportZ = m_stoneCenter.z - supportDepth;
-    const double bottomZ = m_stoneCenter.z + m_stoneHeight * 0.08;
+    const double supportZ = gems[index].stoneCenter.z - supportDepth;
+    const double bottomZ = gems[index].stoneCenter.z + gems[index].stoneHeight * 0.08;
     const double topZ = std::max(bottomZ + 0.2, visibleTopZ);
 
     auto pearContourRadius = [&](double angle, double offset) -> double
@@ -479,20 +474,21 @@ void CRingEntity::appendBezelGeometry(
             double y;
         };
 
-        const double halfWidth = m_stoneWidth * 0.5;
+        const double halfWidth = gems[index].stoneWidth * 0.5;
+		double sl = gems[index].stoneLength;
         const KeyPoint points[12] = {
-            { -m_stoneLength * 0.40, 0.0 },
-            { -m_stoneLength * 0.30, halfWidth * 0.85 },
-            { -m_stoneLength * 0.10, halfWidth },
-            { m_stoneLength * 0.10, halfWidth * 0.90 },
-            { m_stoneLength * 0.25, halfWidth * 0.65 },
-            { m_stoneLength * 0.38, halfWidth * 0.35 },
-            { m_stoneLength * 0.50, 0.0 },
-            { m_stoneLength * 0.38, -halfWidth * 0.35 },
-            { m_stoneLength * 0.25, -halfWidth * 0.65 },
-            { m_stoneLength * 0.10, -halfWidth * 0.90 },
-            { -m_stoneLength * 0.10, -halfWidth },
-            { -m_stoneLength * 0.30, -halfWidth * 0.85 }
+            { -sl * 0.40, 0.0 },
+            { -sl * 0.30, halfWidth * 0.85 },
+            { -sl * 0.10, halfWidth },
+            { sl * 0.10, halfWidth * 0.90 },
+            { sl * 0.25, halfWidth * 0.65 },
+            { sl * 0.38, halfWidth * 0.35 },
+            { sl * 0.50, 0.0 },
+            { sl * 0.38, -halfWidth * 0.35 },
+            { sl * 0.25, -halfWidth * 0.65 },
+            { sl * 0.10, -halfWidth * 0.90 },
+            { -sl * 0.10, -halfWidth },
+            { -sl * 0.30, -halfWidth * 0.85 }
         };
 
         const double dx = std::cos(angle);
@@ -516,8 +512,8 @@ void CRingEntity::appendBezelGeometry(
 
         if (bestT <= 1.0e-6)
         {
-            const double rx = std::max(0.2, m_stoneLength * 0.5);
-            const double ry = std::max(0.2, m_stoneWidth * 0.5);
+            const double rx = std::max(0.2, gems[index].stoneLength * 0.5);
+            const double ry = std::max(0.2, gems[index].stoneWidth * 0.5);
             const double denom = std::sqrt((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry));
             bestT = denom > 1.0e-6 ? 1.0 / denom : std::max(rx, ry);
         }
@@ -528,34 +524,34 @@ void CRingEntity::appendBezelGeometry(
     auto contourPoint = [&](bool outer, double scale, double angle, double& x, double& y)
     {
         const double offset = (outer ? wallThickness : stoneClearance);
-        if (m_stoneShapeType == CJewelryGemstone::kOutlineRect)
+        if (gems[index].stoneShapeType == CJewelryGemstone::kOutlineRect)
         {
             const double c = std::cos(angle);
             const double s = std::sin(angle);
-            const double halfL = std::max(0.2, m_stoneLength * 0.5 + offset);
-            const double halfW = std::max(0.2, m_stoneWidth * 0.5 + offset);
+            const double halfL = std::max(0.2, gems[index].stoneLength * 0.5 + offset);
+            const double halfW = std::max(0.2, gems[index].stoneWidth * 0.5 + offset);
             const double tx = std::abs(c) > 1.0e-6 ? halfL / std::abs(c) : 1.0e9;
             const double ty = std::abs(s) > 1.0e-6 ? halfW / std::abs(s) : 1.0e9;
             const double radius = std::min(tx, ty) * scale;
             x = radius * c;
             y = radius * s;
         }
-        else if (m_stoneShapeType == CJewelryGemstone::kOutlinePear)
+        else if (gems[index].stoneShapeType == CJewelryGemstone::kOutlinePear)
         {
             const double radius = pearContourRadius(angle, offset) * scale;
             x = radius * std::cos(angle);
             y = radius * std::sin(angle);
         }
-        else if (m_stoneShapeType == CJewelryGemstone::kOutlineOval)
+        else if (gems[index].stoneShapeType == CJewelryGemstone::kOutlineOval)
         {
-            const double rx = (m_stoneLength * 0.5 + offset) * scale;
-            const double ry = (m_stoneWidth * 0.5 + offset) * scale;
+            const double rx = (gems[index].stoneLength * 0.5 + offset) * scale;
+            const double ry = (gems[index].stoneWidth * 0.5 + offset) * scale;
             x = rx * std::cos(angle);
             y = ry * std::sin(angle);
         }
         else
         {
-            const double radius = (std::max(m_stoneSeatRadius, minStoneSize * 0.5) + offset) * scale;
+            const double radius = (std::max(gems[index].stoneSeatRadius, minStoneSize * 0.5) + offset) * scale;
             x = radius * std::cos(angle);
             y = radius * std::sin(angle);
         }
@@ -568,8 +564,8 @@ void CRingEntity::appendBezelGeometry(
         double y = 0.0;
         contourPoint(true, supportScale, angle, x, y);
         vertices.append(AcGePoint3d(
-            m_stoneCenter.x + x,
-            m_stoneCenter.y + y,
+            gems[index].stoneCenter.x + x,
+            gems[index].stoneCenter.y + y,
             supportZ));
     }
 
@@ -583,10 +579,10 @@ void CRingEntity::appendBezelGeometry(
             double x = 0.0;
             double y = 0.0;
             contourPoint(outer, 1.0, angle, x, y);
-
+            /////////////////////////////
             vertices.append(AcGePoint3d(
-                m_stoneCenter.x + x,
-                m_stoneCenter.y + y,
+                gems[index].stoneCenter.x + x,
+                gems[index].stoneCenter.y + y,
                 z));
         }
     }
@@ -612,41 +608,42 @@ void CRingEntity::appendBezelGeometry(
     }
 }
 
-void CRingEntity::updateSeatCenterFromCurrentRing()
+void CRingEntity::updateSeatCenterFromCurrentRing(double clickAngleDeg, int index)
 {
-    if (!m_hasStone)
+    if (gems.empty() || ProfOfRing.empty())
         return;
 
-    AcGeVector3d radial = m_stoneCenter - m_center;
-    radial.y = 0.0;
-    if (radial.length() <= 1.0e-6)
-        radial = AcGeVector3d(0.0, 0.0, 1.0);
-    else
-        radial.normalize();
+    double radAngle = clickAngleDeg * M_PI / 180.0;
 
-    m_stoneCenter = m_center + radial * (m_innerRadius + m_bandWidth);
+    double thickness = getThicknessAtAngle(radAngle);
+
+    AcGeVector3d radial(std::cos(radAngle), 0.0, std::sin(radAngle));
+
+    double liftY = thickness * 0.5;
+
+    gems[index].stoneCenter = m_center + radial * (m_innerRadius + thickness) + AcGeVector3d(0.0, liftY, 0.0);
 }
 
-void CRingEntity::transformLinkedStone(const AcGeMatrix3d& xform)
+void CRingEntity::transformLinkedStone(const AcGeMatrix3d& xform,int index)
 {
-    if (m_linkedStoneId.isNull())
+    if (gems[index].stoneId.isNull())
         return;
 
     CJewelryGemstone* pGemstone = nullptr;
-    if (acdbOpenObject(pGemstone, m_linkedStoneId, AcDb::kForWrite) != Acad::eOk || pGemstone == nullptr)
+    if (acdbOpenObject(pGemstone, gems[index].stoneId, AcDb::kForWrite) != Acad::eOk || pGemstone == nullptr)
         return;
 
     pGemstone->transformBy(xform);
     pGemstone->close();
 }
 
-void CRingEntity::syncLinkedStoneToSeat()
+void CRingEntity::syncLinkedStoneToSeat(int index)
 {
-    if (m_linkedStoneId.isNull())
+    if (gems[index].stoneId.isNull())
         return;
 
     CJewelryGemstone* pGemstone = nullptr;
-    if (acdbOpenObject(pGemstone, m_linkedStoneId, AcDb::kForWrite) != Acad::eOk || pGemstone == nullptr)
+    if (acdbOpenObject(pGemstone, gems[index].stoneId, AcDb::kForWrite) != Acad::eOk || pGemstone == nullptr)
         return;
 
     AcDbExtents extents;
@@ -655,41 +652,40 @@ void CRingEntity::syncLinkedStoneToSeat()
         pGemstone->close();
         return;
     }
-
     const AcGePoint3d currentAnchor(
         (extents.minPoint().x + extents.maxPoint().x) * 0.5,
         (extents.minPoint().y + extents.maxPoint().y) * 0.5,
         extents.minPoint().z);
 
-    pGemstone->transformBy(AcGeMatrix3d::translation(m_stoneCenter - currentAnchor));
+    pGemstone->transformBy(AcGeMatrix3d::translation(gems[index].stoneCenter - currentAnchor));
     pGemstone->close();
 }
 
 void CRingEntity::appendProngsGeometry(
     AcGePoint3dArray& vertices,
-    AcArray<Adesk::Int32>& faceList) const
+    AcArray<Adesk::Int32>& faceList,int index) const
 {
-    if (!m_hasStone || m_settingType != kSettingProng || m_prongCount <= 0)
+    if (gems.empty() || gems[index].prongCount <= 0)
         return;
-
-    const double minStoneSize = std::max(0.2, std::min(m_stoneLength, m_stoneWidth));
+    const int startIndex = vertices.length();
+    const double minStoneSize = std::max(0.2, std::min(gems[index].stoneLength, gems[index].stoneWidth));
     const double prongClearance = clampValue(minStoneSize * 0.012, 0.025, 0.08);
-    const double prongThickness = clampValue(std::max(m_prongRadius * 1.15, minStoneSize * 0.075), 0.34, 0.85);
+    const double prongThickness = clampValue(std::max(gems[index].prongRadius * 1.15, minStoneSize * 0.075), 0.34, 0.85);
     const double lipOverhang = clampValue(prongThickness * 0.28, 0.08, 0.22);
 
     auto contourRadius = [&](double angle, double offset) -> double
     {
         const double c = std::cos(angle);
         const double s = std::sin(angle);
-        if (m_stoneShapeType == CJewelryGemstone::kOutlineRect)
+        if (gems[index].stoneShapeType == CJewelryGemstone::kOutlineRect)
         {
-            const double halfL = std::max(0.2, m_stoneLength * 0.5 + offset);
-            const double halfW = std::max(0.2, m_stoneWidth * 0.5 + offset);
+            const double halfL = std::max(0.2, gems[index].stoneLength * 0.5 + offset);
+            const double halfW = std::max(0.2, gems[index].stoneWidth * 0.5 + offset);
             const double tx = std::abs(c) > 1.0e-6 ? halfL / std::abs(c) : 1.0e9;
             const double ty = std::abs(s) > 1.0e-6 ? halfW / std::abs(s) : 1.0e9;
             return std::min(tx, ty);
         }
-        if (m_stoneShapeType == CJewelryGemstone::kOutlinePear)
+        if (gems[index].stoneShapeType == CJewelryGemstone::kOutlinePear)
         {
             struct KeyPoint
             {
@@ -697,20 +693,21 @@ void CRingEntity::appendProngsGeometry(
                 double y;
             };
 
-            const double halfWidth = m_stoneWidth * 0.5;
+			double sl = gems[index].stoneLength;
+            const double halfWidth = gems[index].stoneWidth * 0.5;
             const KeyPoint points[12] = {
-                { -m_stoneLength * 0.40, 0.0 },
-                { -m_stoneLength * 0.30, halfWidth * 0.85 },
-                { -m_stoneLength * 0.10, halfWidth },
-                { m_stoneLength * 0.10, halfWidth * 0.90 },
-                { m_stoneLength * 0.25, halfWidth * 0.65 },
-                { m_stoneLength * 0.38, halfWidth * 0.35 },
-                { m_stoneLength * 0.50, 0.0 },
-                { m_stoneLength * 0.38, -halfWidth * 0.35 },
-                { m_stoneLength * 0.25, -halfWidth * 0.65 },
-                { m_stoneLength * 0.10, -halfWidth * 0.90 },
-                { -m_stoneLength * 0.10, -halfWidth },
-                { -m_stoneLength * 0.30, -halfWidth * 0.85 }
+                { -sl * 0.40, 0.0 },
+                { -sl * 0.30, halfWidth * 0.85 },
+                { -sl * 0.10, halfWidth },
+                { sl * 0.10, halfWidth * 0.90 },
+                { sl * 0.25, halfWidth * 0.65 },
+                { sl * 0.38, halfWidth * 0.35 },
+                { sl * 0.50, 0.0 },
+                { sl * 0.38, -halfWidth * 0.35 },
+                { sl * 0.25, -halfWidth * 0.65 },
+                { sl * 0.10, -halfWidth * 0.90 },
+                { -sl * 0.10, -halfWidth },
+                { -sl * 0.30, -halfWidth * 0.85 }
             };
 
             double bestT = 0.0;
@@ -732,38 +729,42 @@ void CRingEntity::appendProngsGeometry(
 
             if (bestT <= 1.0e-6)
             {
-                const double rx = std::max(0.2, m_stoneLength * 0.5);
-                const double ry = std::max(0.2, m_stoneWidth * 0.5);
+                const double rx = std::max(0.2, gems[index].stoneLength * 0.5);
+                const double ry = std::max(0.2, gems[index].stoneWidth * 0.5);
                 const double denom = std::sqrt((c * c) / (rx * rx) + (s * s) / (ry * ry));
                 bestT = denom > 1.0e-6 ? 1.0 / denom : std::max(rx, ry);
             }
 
             return std::max(0.2, bestT + offset);
         }
-        if (m_stoneShapeType == CJewelryGemstone::kOutlineOval)
+        if (gems[index].stoneShapeType == CJewelryGemstone::kOutlineOval)
         {
-            const double rx = std::max(0.2, m_stoneLength * 0.5 + offset);
-            const double ry = std::max(0.2, m_stoneWidth * 0.5 + offset);
+            const double rx = std::max(0.2, gems[index].stoneLength * 0.5 + offset);
+            const double ry = std::max(0.2, gems[index].stoneWidth * 0.5 + offset);
             const double denom = std::sqrt((c * c) / (rx * rx) + (s * s) / (ry * ry));
             return denom > 1.0e-6 ? 1.0 / denom : std::max(rx, ry);
         }
-        const double stoneRadius = std::max(m_stoneSeatRadius, minStoneSize * 0.5);
+        const double stoneRadius = std::max(gems[index].stoneSeatRadius, minStoneSize * 0.5);
         return std::max(0.2, stoneRadius + offset);
     };
 
     const int kSamplesPerProng = 5;
     const int kLevelCount = 5;
-    const double bridgeHalfStep = M_PI / static_cast<double>(m_prongCount) * 0.42;
+    const double bridgeHalfStep = M_PI / static_cast<double>(gems[index].prongCount) * 0.42;
+  
+    double stoneAngle = std::atan2(gems[index].stoneCenter.z - m_center.z, gems[index].stoneCenter.x - m_center.x);
+    double dynamicBandWidth = getWidthAtAngle(stoneAngle);
+
     const double supportBaseRadius = clampValue(
-        m_bandWidth * 0.36,
+        dynamicBandWidth * 0.36,
         minStoneSize * 0.22,
         minStoneSize * 0.42);
     const double zLevels[kLevelCount] = {
-        m_stoneCenter.z - m_prongHeight * 0.62,
-        m_stoneCenter.z + m_stoneHeight * 0.18,
-        m_stoneCenter.z + m_stoneHeight * 0.54,
-        m_stoneCenter.z + m_stoneHeight * 0.68,
-        m_stoneCenter.z + m_stoneHeight * 0.76
+        gems[index].stoneCenter.z - gems[index].prongHeight * 0.62,
+        gems[index].stoneCenter.z + gems[index].stoneHeight * 0.18,
+        gems[index].stoneCenter.z + gems[index].stoneHeight * 0.54,
+        gems[index].stoneCenter.z + gems[index].stoneHeight * 0.68,
+        gems[index].stoneCenter.z + gems[index].stoneHeight * 0.76
     };
     const double halfStepScale[kLevelCount] = { 0.46, 0.82, 1.0, 0.9, 0.58 };
     const double extraOuter[kLevelCount] = {
@@ -774,9 +775,9 @@ void CRingEntity::appendProngsGeometry(
         prongThickness * 0.62
     };
 
-    for (int i = 0; i < m_prongCount; ++i)
+    for (int i = 0; i < gems[index].prongCount; ++i)
     {
-        const double centerAngle = (2.0 * M_PI * i) / static_cast<double>(m_prongCount);
+        const double centerAngle = (2.0 * M_PI * i) / static_cast<double>(gems[index].prongCount);
         const int levelStart = vertices.length();
 
         for (int level = 0; level < kLevelCount; ++level)
@@ -793,7 +794,7 @@ void CRingEntity::appendProngsGeometry(
                     if (level == kLevelCount - 1)
                     {
                         offset = -lipOverhang;
-                        if (m_stoneShapeType == CJewelryGemstone::kOutlinePear)
+                        if (gems[index].stoneShapeType == CJewelryGemstone::kOutlinePear)
                             offset -= prongClearance * 1.5;
                     }
                     innerRadius = contourRadius(angle, offset);
@@ -801,13 +802,14 @@ void CRingEntity::appendProngsGeometry(
 
                 const double outerRadius = innerRadius + extraOuter[level];
                 vertices.append(AcGePoint3d(
-                    m_stoneCenter.x + innerRadius * std::cos(angle),
-                    m_stoneCenter.y + innerRadius * std::sin(angle),
+                    gems[index].stoneCenter.x + innerRadius * std::cos(angle),//gems[index].stoneCenter.x +
+                    gems[index].stoneCenter.y + innerRadius * std::sin(angle), // 
                     zLevels[level]));
                 vertices.append(AcGePoint3d(
-                    m_stoneCenter.x + outerRadius * std::cos(angle),
-                    m_stoneCenter.y + outerRadius * std::sin(angle),
+                    gems[index].stoneCenter.x + outerRadius * std::cos(angle),
+                    gems[index].stoneCenter.y + outerRadius * std::sin(angle),
                     zLevels[level]));
+              
             }
         }
 
@@ -853,126 +855,230 @@ void CRingEntity::appendProngsGeometry(
     }
 }
 
-void CRingEntity::buildRingGeometry(
-    AcGePoint3dArray& vertices,
-    AcArray<Adesk::Int32>& faceList) const
+void  CRingEntity::resampleByRays(const AcGePoint3dArray& src, int n, std::vector<AcGePoint2d>& out)
 {
-    assertReadEnabled();
-
-    vertices.setLogicalLength(0);
-    faceList.setLogicalLength(0);
-
-    AcGePoint3dArray profile;
-    buildProfileContour(profile);
-    if (profile.length() < 3)
-        return;
-
-    const int profilePointCount = profile.length();
-    const double sweepRadius = m_innerRadius + m_bandWidth * 0.5;
-
-    for (int i = 0; i < kRingSegmentCount; ++i)
+    const int m = src.length();
+    double minX = src[0].x, maxX = minX, minY = src[0].y, maxY = minY;
+    for (int i = 1; i < m; ++i)
     {
-        for (int j = 0; j < profilePointCount; ++j)
-        {
-            vertices.append(sweepProfilePoint(
-                sweepRadius,
-                profile[j].x,
-                profile[j].y,
-                i));
-        }
+        minX = (std::min)(minX, src[i].x); maxX = (std::max)(maxX, src[i].x);
+        minY = (std::min)(minY, src[i].y); maxY = (std::max)(maxY, src[i].y);
     }
+    const double cx = 0.5 * (minX + maxX), cy = 0.5 * (minY + maxY);
 
-    for (int i = 0; i < kRingSegmentCount; ++i)
+    out.resize(n);
+    for (int k = 0; k < n; ++k)
     {
-        const int nextRing = (i + 1) % kRingSegmentCount;
-        const int ringStart = i * profilePointCount;
-        const int nextRingStart = nextRing * profilePointCount;
-
-        for (int j = 0; j < profilePointCount; ++j)
+        const double th = -M_PI * 0.5 + 2.0 * M_PI * k / n;     // начало снизу
+        const double dx = std::cos(th), dy = std::sin(th);
+        double bestS = -1.0;
+        AcGePoint2d best(cx, cy);
+        for (int i = 0; i < m; ++i)
         {
-            const int nextProfile = (j + 1) % profilePointCount;
-            appendQuad(
-                faceList,
-                ringStart + j,
-                ringStart + nextProfile,
-                nextRingStart + nextProfile,
-                nextRingStart + j);
+            const AcGePoint3d& a = src[i];
+            const AcGePoint3d& b = src[(i + 1) % m];
+            const double ex = b.x - a.x, ey = b.y - a.y;
+            const double wx = a.x - cx, wy = a.y - cy;
+            const double den = dx * ey - dy * ex;
+            if (std::fabs(den) < 1e-12) continue;
+            const double s = (wx * ey - wy * ex) / den;
+            const double u = (wx * dy - wy * dx) / den;
+            if (s > bestS && u >= -1e-9 && u <= 1.0 + 1e-9)
+            {
+                bestS = s;
+                best = AcGePoint2d(cx + dx * s, cy + dy * s);
+            }
         }
+        out[k] = best;
     }
-
-    appendProngsGeometry(vertices, faceList);
-    appendBezelGeometry(vertices, faceList);
 }
 
-Adesk::Boolean CRingEntity::subWorldDraw(AcGiWorldDraw* pWd)
-{
-    assertReadEnabled();
+ void CRingEntity::buildRingGeometry( AcGePoint3dArray& vertices, AcArray<Adesk::Int32>& faceList) const
+ {
+     assertReadEnabled();
+     vertices.setLogicalLength(0);
+     faceList.setLogicalLength(0);
 
-    AcGePoint3dArray vertices;
-    AcArray<Adesk::Int32> faceList;
-    buildRingGeometry(vertices, faceList);
+     if (ProfOfRing.empty()) return; 
 
-    if (vertices.length() != 0 && faceList.length() != 0)
-    {
-        pWd->geometry().shell(
-            vertices.length(),
-            vertices.asArrayPtr(),
-            faceList.length(),
-            faceList.asArrayPtr());
-    }
+     const int N = 48;
+     const double kTwoPi = 2.0 * M_PI;
 
-    if (m_hasStone && m_stoneSeatRadius > 0.0)
-    {
-        AcGePoint3d seatCircle[kRingSegmentCount + 1];
-        for (int i = 0; i <= kRingSegmentCount; ++i)
-        {
-            const double angle = (2.0 * M_PI * i) / kRingSegmentCount;
-            seatCircle[i] = AcGePoint3d(
-                m_stoneCenter.x + m_stoneSeatRadius * std::cos(angle),
-                m_stoneCenter.y + m_stoneSeatRadius * std::sin(angle),
-                m_stoneCenter.z);
-        }
-        pWd->geometry().polyline(kRingSegmentCount + 1, seatCircle);
-    }
+     struct Section 
+     { 
+         double ang; 
+         std::vector<AcGePoint2d> pts; 
+         double thickScale;
+     };
 
-    return Adesk::kTrue;
+     std::vector<Section> secs;
+
+     for (size_t k = 0; k < ProfOfRing.size(); ++k)
+     {
+         AcGePoint3dArray c;
+         lib->ReturnProfileGeometry(ProfOfRing[k].type, ProfOfRing[k].widthScale, ProfOfRing[k].thickScale, c);
+
+         if (c.length() < 3) continue;
+
+         Section s;
+         s.thickScale = ProfOfRing[k].thickScale;
+         s.ang = std::fmod(ProfOfRing[k].angle * M_PI / 180.0, kTwoPi);
+         if (s.ang < 0) s.ang += kTwoPi;
+         resampleByRays(c, N, s.pts);
+         secs.push_back(s);
+     }
+     if (secs.empty()) return;
+
+     std::sort(secs.begin(), secs.end(), [](const Section& a, const Section& b) { return a.ang < b.ang; });
+
+     const int ns = (int)secs.size();
+
+     for (int i = 0; i < kRingSegmentCount; ++i)
+     {
+         const double phi = kTwoPi * i / kRingSegmentCount;
+
+         int a = ns - 1;
+         for (int k = 0; k < ns; ++k)
+             if (secs[k].ang <= phi) a = k;
+         const int b = (a + 1) % ns;
+
+         const double a0 = secs[a].ang;
+         double a1 = secs[b].ang, p = phi;
+         if (b <= a) a1 += kTwoPi;
+         if (p < a0) p += kTwoPi;
+         const double t = (a1 > a0 + 1e-9) ? (p - a0) / (a1 - a0) : 0.0;
+
+         double thickA = ProfOfRing[a].thickScale;
+         double thickB = ProfOfRing[b].thickScale;
+         double currentThickness = thickA * (1.0 - t) + thickB * t;
+
+         double currentSweepRadius = m_innerRadius + currentThickness * 0.5;
+
+         for (int j = 0; j < N; ++j)
+         {
+             const double x = secs[a].pts[j].x + (secs[b].pts[j].x - secs[a].pts[j].x) * t;
+             const double y = secs[a].pts[j].y + (secs[b].pts[j].y - secs[a].pts[j].y) * t;
+
+             vertices.append(sweepProfilePoint(currentSweepRadius,  x,y, phi));
+         }
+     }
+
+     for (int i = 0; i < kRingSegmentCount; ++i)
+     {
+         const int ringStart = i * N;
+         const int nextRingStart = ((i + 1) % kRingSegmentCount) * N;
+         for (int j = 0; j < N; ++j)
+         {
+             const int nj = (j + 1) % N;
+             appendQuad(faceList, ringStart + j, ringStart + nj,
+                 nextRingStart + nj, nextRingStart + j);
+         }
+     }
+     for (int i = 0; i < gems.size(); ++i)
+     {
+         if (gems[i].attachtype == kSettingProng) {
+             appendProngsGeometry(vertices, faceList, i);
+         }
+         if (gems[i].attachtype == kSettingBezel) {
+             appendBezelGeometry(vertices, faceList, i);
+         }
+     }
 }
+
+ Adesk::Boolean CRingEntity::subWorldDraw(AcGiWorldDraw* pWd)
+ {
+     assertReadEnabled();
+
+     AcGePoint3dArray vertices;
+     AcArray<Adesk::Int32> faceList;
+
+     // 1. Строим геометрию кольца (с уже встроенными камнями, если они есть)
+     buildRingGeometry( vertices, faceList);
+
+     if (vertices.length() != 0 && faceList.length() != 0)
+     {
+         pWd->geometry().shell(
+             vertices.length(),
+             vertices.asArrayPtr(),
+             faceList.length(),
+             faceList.asArrayPtr());
+     }
+
+     if (!gems.empty())
+     {
+         for (size_t i = 0; i < gems.size(); ++i)
+         {
+             if (gems[i].stoneSeatRadius > 0.0)
+             {
+                 AcGePoint3d seatCircle[kRingSegmentCount + 1];
+
+                 AcGePoint3d gemCenter = gems[i].stoneCenter;
+                
+
+                 for (int j = 0; j <= kRingSegmentCount; ++j)
+                 {
+                     const double angle = (2.0 * M_PI * j) / kRingSegmentCount;
+                     seatCircle[j] = AcGePoint3d(
+                         gemCenter.x + gems[i].stoneSeatRadius * std::cos(angle),
+                         gemCenter.y + gems[i].stoneSeatRadius * std::sin(angle),
+                         gemCenter.z);
+                 }
+                 pWd->geometry().polyline(kRingSegmentCount + 1, seatCircle);
+             }
+         }
+     }
+
+     return Adesk::kTrue; 
+ }
 
 Acad::ErrorStatus CRingEntity::subTransformBy(const AcGeMatrix3d& xform)
 {
     assertWriteEnabled();
-
-    const AcGePoint3d oldSeatCenter = m_stoneCenter;
-    const double sweepRadius = m_innerRadius + m_bandWidth * 0.5;
-    const double halfThickness = m_thickness * 0.5;
+    
+     std::vector<AcGePoint3d> oldSeatCenter;
+    oldSeatCenter.clear();
+    for(int i=0;i<gems.size();i++)
+    {
+        oldSeatCenter.push_back(gems[i].stoneCenter);
+	}
+   
     const AcGePoint3d oldCenter = m_center;
-    const AcGePoint3d sweepPoint = oldCenter + AcGeVector3d(sweepRadius, 0.0, 0.0);
-    const AcGePoint3d innerPoint = oldCenter + AcGeVector3d(m_innerRadius, 0.0, 0.0);
-    const AcGePoint3d topPoint = oldCenter + AcGeVector3d(0.0, halfThickness, 0.0);
+    const double oldInnerRadius = m_innerRadius;
 
     m_center.transformBy(xform);
-    m_stoneCenter.transformBy(xform);
-
-    AcGePoint3d transformedSweep = sweepPoint;
-    AcGePoint3d transformedInner = innerPoint;
-    AcGePoint3d transformedTop = topPoint;
-    transformedSweep.transformBy(xform);
+    for(int i=0;i<gems.size();i++)
+    {
+        gems[i].stoneCenter.transformBy(xform);
+	}
+  
+    AcGePoint3d transformedInner = oldCenter + AcGeVector3d(oldInnerRadius, 0.0, 0.0);
     transformedInner.transformBy(xform);
-    transformedTop.transformBy(xform);
-
-    const double newSweepRadius = m_center.distanceTo(transformedSweep);
     const double newInnerRadius = m_center.distanceTo(transformedInner);
-    const double newHalfThickness = m_center.distanceTo(transformedTop);
 
-    if (newInnerRadius > 1.0e-6)
+    double scaleFactor = 1.0;
+    if (oldInnerRadius > 1.0e-6) {
+        scaleFactor = newInnerRadius / oldInnerRadius;
         m_innerRadius = newInnerRadius;
-    if (newSweepRadius > m_innerRadius)
-        m_bandWidth = (newSweepRadius - m_innerRadius) * 2.0;
-    if (newHalfThickness > 1.0e-6)
-        m_thickness = newHalfThickness * 2.0;
+    }
 
-    transformLinkedStone(AcGeMatrix3d::translation(m_stoneCenter - oldSeatCenter));
-    syncLinkedStoneToSeat();
+    if (std::abs(scaleFactor - 1.0) > 1.0e-6) {
+        for (auto& prof : ProfOfRing) {
+            prof.widthScale *= scaleFactor;
+            prof.thickScale *= scaleFactor;
+        }
+    }
+
+    if (!gems.empty()) {
+       
+        for (int i = 0; i < gems.size(); i++)
+        {
+            transformLinkedStone(AcGeMatrix3d::translation(gems[i].stoneCenter - oldSeatCenter[i]),i);
+            syncLinkedStoneToSeat(i);
+
+        }
+       
+    }
+
 
     return Acad::eOk;
 }
@@ -983,8 +1089,9 @@ Acad::ErrorStatus CRingEntity::subGetGeomExtents(AcDbExtents& extents) const
 
     AcGePoint3dArray vertices;
     AcArray<Adesk::Int32> faceList;
-    buildRingGeometry(vertices, faceList);
-
+    
+        buildRingGeometry(vertices, faceList);
+  
     if (vertices.isEmpty())
         return Acad::eInvalidExtents;
 
@@ -1012,15 +1119,40 @@ Acad::ErrorStatus CRingEntity::subGetGripPoints(
 {
     assertReadEnabled();
 
-    const double outerRadius = m_innerRadius + m_bandWidth;
-    const double halfThickness = m_thickness * 0.5;
-
+    // 0: Центр кольца
     gripPoints.append(m_center);
+
+    // 1: Внешний радиус (на угле 0)
+    double h_at_zero = getThicknessAtAngle(0.0);
+    double outerRadius = m_innerRadius + h_at_zero;
     gripPoints.append(m_center + AcGeVector3d(outerRadius, 0.0, 0.0));
+
+    // 2: Внутренний радиус (на угле 0)
     gripPoints.append(m_center + AcGeVector3d(m_innerRadius, 0.0, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(0.0, halfThickness, 0.0));
-    gripPoints.append(m_stoneCenter);
-    gripPoints.append(m_stoneCenter + AcGeVector3d(m_stoneSeatRadius, 0.0, 0.0));
+
+    // 3: Центр камня
+    //gripPoints.append(m_stoneCenter);
+
+    // 4: Край камня
+    //gripPoints.append(m_stoneCenter + AcGeVector3d(m_stoneSeatRadius, 0.0, 0.0));
+
+    // 3(5) и далее: Профили кольца
+    for (size_t i = 0; i < ProfOfRing.size(); ++i) {
+        const auto& seg = ProfOfRing[i];
+
+        double rad = seg.angle * M_PI / 180.0;
+        double dirX = std::cos(rad);
+        double dirZ = std::sin(rad);
+
+        double currentRadius = m_innerRadius + seg.thickScale;
+
+        AcGePoint3d pt;
+        pt.x = m_center.x + dirX * currentRadius;
+        pt.y = m_center.y;
+        pt.z = m_center.z + dirZ * currentRadius;
+
+        gripPoints.append(pt);
+    }
 
     return Acad::eOk;
 }
@@ -1038,92 +1170,111 @@ Acad::ErrorStatus CRingEntity::subMoveGripPointsAt(
     {
         switch (indices[i])
         {
-        case kGripCenter:
+        case 0: // Центр кольца
         {
             m_center += offset;
-            m_stoneCenter += offset;
+            for(int i=0;i<gems.size();i++)
+            {
+                gems[i].stoneCenter += offset;
+            }
+           
             ringGeometryChanged = true;
             seatChangedExplicitly = true;
             break;
         }
-
-        case kGripOuterRadius:
+        case 1: // Внешний радиус (на угле 0)
         {
-            const AcGePoint3d currentGrip = m_center + AcGeVector3d(m_innerRadius + m_bandWidth, 0.0, 0.0);
+            double h_at_zero = getThicknessAtAngle(0.0);
+            const AcGePoint3d currentGrip = m_center + AcGeVector3d(m_innerRadius + h_at_zero, 0.0, 0.0);
             const AcGePoint3d movedGrip = currentGrip + offset;
             const AcGeVector3d radial = movedGrip - m_center;
             const double newOuterRadius = std::sqrt(radial.x * radial.x + radial.z * radial.z);
-            const double newBandWidth = newOuterRadius - m_innerRadius;
-            if (newBandWidth > 0.2)
-            {
-                m_bandWidth = newBandWidth;
-                ringGeometryChanged = true;
+
+            double deltaH = newOuterRadius - (m_innerRadius + h_at_zero);
+
+            for (auto& prof : ProfOfRing) {
+                prof.thickScale += deltaH;
+                if (prof.thickScale < 0.2) prof.thickScale = 0.2; 
             }
+            ringGeometryChanged = true;
             break;
         }
-
-        case kGripInnerRadius:
+        case 2: // Внутренний радиус (на угле 0)
         {
             const AcGePoint3d currentGrip = m_center + AcGeVector3d(m_innerRadius, 0.0, 0.0);
             const AcGePoint3d movedGrip = currentGrip + offset;
             const AcGeVector3d radial = movedGrip - m_center;
             const double newInnerRadius = std::sqrt(radial.x * radial.x + radial.z * radial.z);
-            const double outerRadius = m_innerRadius + m_bandWidth;
-            if (newInnerRadius > 0.2 && newInnerRadius < outerRadius - 0.2)
-            {
+
+            if (newInnerRadius > 0.2) {
                 m_innerRadius = newInnerRadius;
-                m_bandWidth = outerRadius - newInnerRadius;
                 ringGeometryChanged = true;
             }
             break;
         }
-
-        case kGripThickness:
+        //case 3: // Камень
+        //{
+        //    m_stoneCenter += offset;
+        //    seatChangedExplicitly = true;
+        //    break;
+        //}
+        //case 4: // Размер камня
+        //{
+        //    const AcGePoint3d currentGrip = m_stoneCenter + AcGeVector3d(m_stoneSeatRadius, 0.0, 0.0);
+        //    const AcGePoint3d movedGrip = currentGrip + offset;
+        //    const AcGeVector3d radial = movedGrip - m_stoneCenter;
+        //    const double newSeatRadius = std::sqrt(radial.x * radial.x + radial.y * radial.y + radial.z * radial.z);
+        //    if (newSeatRadius > 0.1) {
+        //        m_stoneSeatRadius = newSeatRadius;
+        //        seatChangedExplicitly = true;
+        //    }
+        //    break;
+        //}
+        default: 
         {
-            const AcGePoint3d currentGrip = m_center + AcGeVector3d(0.0, m_thickness * 0.5, 0.0);
-            const AcGePoint3d movedGrip = currentGrip + offset;
-            const double newThickness = std::abs(movedGrip.y - m_center.y) * 2.0;
-            if (newThickness > 0.2)
-            {
-                m_thickness = newThickness;
+            int profileIdx = indices[i] - 5;
+            if (profileIdx >= 0 && profileIdx < ProfOfRing.size()) {
+                auto& prof = ProfOfRing[profileIdx];
+
+                double deltaAngle = offset.length() * 10.0;
+                double rad = prof.angle * M_PI / 180.0;
+                AcGeVector3d tangent(-std::sin(rad), 0.0, std::cos(rad));
+
+                if (offset.dotProduct(tangent) < 0) {
+                    deltaAngle = -deltaAngle;
+                }
+
+                prof.angle += deltaAngle;
+                if (prof.angle < 0) prof.angle += 360.0;
+                if (prof.angle >= 360.0) prof.angle -= 360.0;
+
                 ringGeometryChanged = true;
             }
             break;
         }
-
-        case kGripSeatCenter:
-        {
-            m_stoneCenter += offset;
-            seatChangedExplicitly = true;
-            break;
-        }
-
-        case kGripSeatRadius:
-        {
-            const AcGePoint3d currentGrip = m_stoneCenter + AcGeVector3d(m_stoneSeatRadius, 0.0, 0.0);
-            const AcGePoint3d movedGrip = currentGrip + offset;
-            const AcGeVector3d radial = movedGrip - m_stoneCenter;
-            const double newSeatRadius = std::sqrt(radial.x * radial.x + radial.y * radial.y + radial.z * radial.z);
-            if (newSeatRadius > 0.1)
-            {
-                m_stoneSeatRadius = newSeatRadius;
-                seatChangedExplicitly = true;
-            }
-            break;
-        }
-
-        default:
-            break;
         }
     }
 
-    if (m_hasStone)
+    if (!gems.empty())
     {
-        if (ringGeometryChanged && !seatChangedExplicitly)
-            updateSeatCenterFromCurrentRing();
+        if (ringGeometryChanged && !seatChangedExplicitly) {
+            for (int i = 0; i < gems.size(); ++i)
+            {
+                double stoneAngleRad = std::atan2(gems[i].stoneCenter.z - m_center.z, gems[i].stoneCenter.x - m_center.x);
+
+                double stoneAngleDeg = stoneAngleRad * 180.0 / M_PI;
+
+                updateSeatCenterFromCurrentRing(stoneAngleDeg, i);
+            }
+
+          
+        }
 
         if (ringGeometryChanged || seatChangedExplicitly)
-            syncLinkedStoneToSeat();
+            for (int i = 0; i < gems.size(); ++i)
+            {
+                syncLinkedStoneToSeat(i);
+            }
     }
 
     return Acad::eOk;
@@ -1143,63 +1294,66 @@ Acad::ErrorStatus CRingEntity::dwgInFields(AcDbDwgFiler* pFiler)
     if (version > kCurrentVersionNumber)
         return Acad::eMakeMeProxy;
 
-    Adesk::Int32 profileValue = 0;
-    Adesk::Int16 hasStoneValue = 0;
-    Adesk::Int16 settingTypeValue = 0;
-    Adesk::Int32 prongCountValue = 4;
-    Adesk::Int32 railStoneCountValue = 0;
-    Adesk::Int32 linkedRailStoneCountValue = 0;
-    Adesk::Int16 stoneShapeValue = 0;
-    AcDbSoftPointerId linkedStoneIdValue;
-
+    // 1. Читаем базовые параметры кольца
     if ((es = pFiler->readPoint3d(&m_center)) != Acad::eOk) return es;
     if ((es = pFiler->readDouble(&m_innerRadius)) != Acad::eOk) return es;
-    if ((es = pFiler->readDouble(&m_bandWidth)) != Acad::eOk) return es;
-    if ((es = pFiler->readDouble(&m_thickness)) != Acad::eOk) return es;
-    if (version >= 2)
-    {
-        if ((es = pFiler->readInt32(&profileValue)) != Acad::eOk) return es;
-    }
-    if ((es = pFiler->readPoint3d(&m_stoneCenter)) != Acad::eOk) return es;
-    if ((es = pFiler->readDouble(&m_stoneSeatRadius)) != Acad::eOk) return es;
-    if (version >= 2)
-    {
-        if ((es = pFiler->readInt16(&hasStoneValue)) != Acad::eOk) return es;
-        if ((es = pFiler->readInt16(&settingTypeValue)) != Acad::eOk) return es;
-        if ((es = pFiler->readInt32(&prongCountValue)) != Acad::eOk) return es;
-        if ((es = pFiler->readDouble(&m_prongRadius)) != Acad::eOk) return es;
-        if ((es = pFiler->readDouble(&m_prongHeight)) != Acad::eOk) return es;
-        if ((es = pFiler->readDouble(&m_stoneLength)) != Acad::eOk) return es;
-        if ((es = pFiler->readDouble(&m_stoneWidth)) != Acad::eOk) return es;
-        if ((es = pFiler->readDouble(&m_stoneHeight)) != Acad::eOk) return es;
-        if (version >= 3)
-        {
-            if ((es = pFiler->readInt32(&railStoneCountValue)) != Acad::eOk) return es;
-        }
-        if ((es = pFiler->readInt16(&stoneShapeValue)) != Acad::eOk) return es;
-        if ((es = pFiler->readSoftPointerId(&linkedStoneIdValue)) != Acad::eOk) return es;
-        if (version >= 4)
-        {
-            if ((es = pFiler->readInt32(&linkedRailStoneCountValue)) != Acad::eOk) return es;
-            m_linkedRailStoneIds.setLogicalLength(0);
-            for (int i = 0; i < linkedRailStoneCountValue; ++i)
-            {
-                AcDbSoftPointerId railId;
-                if ((es = pFiler->readSoftPointerId(&railId)) != Acad::eOk) return es;
-                m_linkedRailStoneIds.append(railId);
-            }
-        }
+
+    // 2. Читаем массив профилей (как у тебя и было)
+    int profCount = 0;
+    if ((es = pFiler->readInt32(&profCount)) != Acad::eOk) return es;
+    ProfOfRing.clear();
+    for (int i = 0; i < profCount; ++i) {
+        RingProfileData p;
+        pFiler->readDouble(&p.widthScale);
+        pFiler->readDouble(&p.thickScale);
+        pFiler->readInt32(&p.type);
+        pFiler->readDouble(&p.angle);
+        pFiler->readInt32(&p.id);
+        ProfOfRing.push_back(p);
     }
 
-    m_profileType = static_cast<RingProfileType>(std::max(0, std::min(3, static_cast<int>(profileValue))));
-    m_hasStone = hasStoneValue != 0;
-    m_settingType = static_cast<SettingType>(std::max(0, std::min(2, static_cast<int>(settingTypeValue))));
-    m_prongCount = std::max(3, prongCountValue);
-    m_railStoneCount = std::max(0, railStoneCountValue);
-    m_prongRadius = clampMin(m_prongRadius, 0.1);
-    m_prongHeight = clampMin(m_prongHeight, 0.1);
-    m_stoneShapeType = static_cast<StoneShapeType>(std::max(0, std::min(3, static_cast<int>(stoneShapeValue))));
-    m_linkedStoneId = linkedStoneIdValue;
+    // 3. Читаем массив камней (новый блок)
+    int gemCount = 0;
+    if ((es = pFiler->readInt32(&gemCount)) != Acad::eOk) return es;
+
+    gems.clear();
+    for (int i = 0; i < gemCount; ++i) {
+        GemData gem;
+
+        // Читаем ID камня (SoftPointerId)
+        if ((es = pFiler->readSoftPointerId(&gem.stoneId)) != Acad::eOk) return es;
+
+        // Читаем угол
+        if ((es = pFiler->readDouble(&gem.angle)) != Acad::eOk) return es;
+
+        // Читаем тип закрепки и кол-во крапанов
+        Adesk::Int32 attachtypeVal = 0;
+        if ((es = pFiler->readInt32(&attachtypeVal)) != Acad::eOk) return es;
+        gem.attachtype = static_cast<int>(attachtypeVal);
+
+        if ((es = pFiler->readInt32(&gem.prongCount)) != Acad::eOk) return es;
+
+        // Читаем размеры посадки и самого камня
+        if ((es = pFiler->readDouble(&gem.stoneSeatRadius)) != Acad::eOk) return es;
+        if ((es = pFiler->readDouble(&gem.stoneLength)) != Acad::eOk) return es;
+        if ((es = pFiler->readDouble(&gem.stoneWidth)) != Acad::eOk) return es;
+        if ((es = pFiler->readDouble(&gem.stoneHeight)) != Acad::eOk) return es;
+
+        // Читаем форму камня
+        Adesk::Int16 shapeVal = 0;
+        if ((es = pFiler->readInt16(&shapeVal)) != Acad::eOk) return es;
+        gem.stoneShapeType = static_cast<StoneShapeType>(shapeVal);
+        updateSeatCenterFromCurrentRing(gem.angle, i);
+       
+        gems.push_back(gem);
+    }
+
+    // 4. Читаем дополнительные параметры (если они остались глобальными)
+    if (version >= 2)
+    {
+        // Читаем railStoneCount, если он еще нужен
+        if ((es = pFiler->readInt32(&m_railStoneCount)) != Acad::eOk) return es;
+    }
 
     return pFiler->filerStatus();
 }
@@ -1212,25 +1366,37 @@ Acad::ErrorStatus CRingEntity::dwgOutFields(AcDbDwgFiler* pFiler) const
     if (es != Acad::eOk)
         return es;
 
+    // 1. Версия и базовые параметры
     if ((es = pFiler->writeUInt32(kCurrentVersionNumber)) != Acad::eOk) return es;
     if ((es = pFiler->writePoint3d(m_center)) != Acad::eOk) return es;
     if ((es = pFiler->writeDouble(m_innerRadius)) != Acad::eOk) return es;
-    if ((es = pFiler->writeDouble(m_bandWidth)) != Acad::eOk) return es;
-    if ((es = pFiler->writeDouble(m_thickness)) != Acad::eOk) return es;
-    if ((es = pFiler->writeInt32(static_cast<Adesk::Int32>(m_profileType))) != Acad::eOk) return es;
-    if ((es = pFiler->writePoint3d(m_stoneCenter)) != Acad::eOk) return es;
-    if ((es = pFiler->writeDouble(m_stoneSeatRadius)) != Acad::eOk) return es;
-    if ((es = pFiler->writeInt16(m_hasStone ? 1 : 0)) != Acad::eOk) return es;
-    if ((es = pFiler->writeInt16(static_cast<Adesk::Int16>(m_settingType))) != Acad::eOk) return es;
-    if ((es = pFiler->writeInt32(m_prongCount)) != Acad::eOk) return es;
-    if ((es = pFiler->writeDouble(m_prongRadius)) != Acad::eOk) return es;
-    if ((es = pFiler->writeDouble(m_prongHeight)) != Acad::eOk) return es;
-    if ((es = pFiler->writeDouble(m_stoneLength)) != Acad::eOk) return es;
-    if ((es = pFiler->writeDouble(m_stoneWidth)) != Acad::eOk) return es;
-    if ((es = pFiler->writeDouble(m_stoneHeight)) != Acad::eOk) return es;
+
+    // 2. Массив профилей
+    pFiler->writeInt32(ProfOfRing.size());
+    for (const auto& p : ProfOfRing) {
+        pFiler->writeDouble(p.widthScale);
+        pFiler->writeDouble(p.thickScale);
+        pFiler->writeInt32(p.type);
+        pFiler->writeDouble(p.angle);
+        pFiler->writeInt32(p.id);
+    }
+
+    // 3. Массив камней (НОВЫЙ БЛОК)
+    pFiler->writeInt32(gems.size()); // Записываем количество камней
+    for (const auto& gem : gems) {
+        pFiler->writeSoftPointerId(gem.stoneId);
+        pFiler->writeDouble(gem.angle);
+        pFiler->writeInt32(gem.attachtype);
+        pFiler->writeInt32(gem.prongCount);
+        pFiler->writeDouble(gem.stoneSeatRadius);
+        pFiler->writeDouble(gem.stoneLength);
+        pFiler->writeDouble(gem.stoneWidth);
+        pFiler->writeDouble(gem.stoneHeight);
+        pFiler->writeInt16(static_cast<Adesk::Int16>(gem.stoneShapeType));
+    }
+
+    // 4. Дополнительные общие параметры (если они еще нужны)
     if ((es = pFiler->writeInt32(m_railStoneCount)) != Acad::eOk) return es;
-    if ((es = pFiler->writeInt16(static_cast<Adesk::Int16>(m_stoneShapeType))) != Acad::eOk) return es;
-    if ((es = pFiler->writeSoftPointerId(m_linkedStoneId)) != Acad::eOk) return es;
     if ((es = pFiler->writeInt32(m_linkedRailStoneIds.length())) != Acad::eOk) return es;
     for (int i = 0; i < m_linkedRailStoneIds.length(); ++i)
     {
@@ -1243,134 +1409,97 @@ Acad::ErrorStatus CRingEntity::dwgOutFields(AcDbDwgFiler* pFiler) const
 Acad::ErrorStatus CRingEntity::dxfOutFields(AcDbDxfFiler* pFiler) const
 {
     assertReadEnabled();
-
     Acad::ErrorStatus es = AcDbEntity::dxfOutFields(pFiler);
-    if (es != Acad::eOk)
-        return es;
+    if (es != Acad::eOk) return es;
 
     pFiler->writeItem(AcDb::kDxfSubclass, L"CRingEntity");
     pFiler->writeUInt32(AcDb::kDxfInt32, kCurrentVersionNumber);
     pFiler->writePoint3d(AcDb::kDxfXCoord, m_center);
     pFiler->writeDouble(AcDb::kDxfReal, m_innerRadius);
-    pFiler->writeDouble(AcDb::kDxfReal + 1, m_bandWidth);
-    pFiler->writeDouble(AcDb::kDxfReal + 2, m_thickness);
-    pFiler->writeInt32(AcDb::kDxfInt16, static_cast<Adesk::Int32>(m_profileType));
-    pFiler->writePoint3d(AcDb::kDxfXCoord + 1, m_stoneCenter);
-    pFiler->writeDouble(AcDb::kDxfReal + 3, m_stoneSeatRadius);
-    pFiler->writeInt16(AcDb::kDxfInt16 + 1, m_hasStone ? 1 : 0);
-    pFiler->writeInt16(AcDb::kDxfInt16 + 2, static_cast<Adesk::Int16>(m_settingType));
-    pFiler->writeInt32(AcDb::kDxfInt16 + 3, m_prongCount);
-    pFiler->writeDouble(AcDb::kDxfReal + 4, m_prongRadius);
-    pFiler->writeDouble(AcDb::kDxfReal + 5, m_prongHeight);
-    pFiler->writeDouble(AcDb::kDxfReal + 6, m_stoneLength);
-    pFiler->writeDouble(AcDb::kDxfReal + 7, m_stoneWidth);
-    pFiler->writeDouble(AcDb::kDxfReal + 8, m_stoneHeight);
-    pFiler->writeInt32(AcDb::kDxfInt16 + 4, m_railStoneCount);
-    pFiler->writeInt16(AcDb::kDxfInt16 + 5, static_cast<Adesk::Int16>(m_stoneShapeType));
 
+    // 1. Профили
+    pFiler->writeInt32(AcDb::kDxfInt32, (Adesk::Int32)ProfOfRing.size());
+    for (const auto& prof : ProfOfRing) {
+        pFiler->writeInt32(AcDb::kDxfInt32, prof.id);
+        pFiler->writeInt32(AcDb::kDxfInt32, prof.type);
+        pFiler->writeDouble(AcDb::kDxfReal, prof.angle);
+        pFiler->writeDouble(AcDb::kDxfReal, prof.widthScale);
+        pFiler->writeDouble(AcDb::kDxfReal, prof.thickScale);
+    }
+
+    // 2. Камни
+    pFiler->writeInt32(AcDb::kDxfInt32, (Adesk::Int32)gems.size());
+    for (const auto& gem : gems) {
+        // SoftPointerId в DXF пишется как строка (handle)
+        pFiler->writeInt32(AcDb::kDxfInt32, gem.stoneId.asOldId());
+        pFiler->writeDouble(AcDb::kDxfReal, gem.angle);
+        pFiler->writeInt32(AcDb::kDxfInt32, gem.attachtype);
+        pFiler->writeInt32(AcDb::kDxfInt32, gem.prongCount);
+        pFiler->writeDouble(AcDb::kDxfReal, gem.stoneSeatRadius);
+        pFiler->writeDouble(AcDb::kDxfReal, gem.stoneLength);
+        pFiler->writeDouble(AcDb::kDxfReal, gem.stoneWidth);
+        pFiler->writeDouble(AcDb::kDxfReal, gem.stoneHeight);
+        pFiler->writeInt16(AcDb::kDxfInt16, (Adesk::Int16)gem.stoneShapeType);
+    }
     return pFiler->filerStatus();
 }
 
 Acad::ErrorStatus CRingEntity::dxfInFields(AcDbDxfFiler* pFiler)
 {
     assertWriteEnabled();
-
     Acad::ErrorStatus es = AcDbEntity::dxfInFields(pFiler);
-    if (es != Acad::eOk)
-        return es;
+    if (es != Acad::eOk) return es;
 
     resbuf rb;
+    ProfOfRing.clear();
+    gems.clear();
+
+    // 1. Читаем базовые поля до первого Int32 (это будет количество профилей)
     while ((es = pFiler->readResBuf(&rb)) == Acad::eOk)
     {
-        switch (rb.restype)
-        {
-        case AcDb::kDxfSubclass:
-            if (wcscmp(rb.resval.rstring, L"CRingEntity") == 0)
-                continue;
-            break;
-
-        case AcDb::kDxfXCoord:
+        if (rb.restype == AcDb::kDxfXCoord) {
             m_center = asPnt3d(rb.resval.rpoint);
-            break;
-
-        case AcDb::kDxfXCoord + 1:
-            m_stoneCenter = asPnt3d(rb.resval.rpoint);
-            break;
-
-        case AcDb::kDxfReal:
+        }
+        else if (rb.restype == AcDb::kDxfReal) {
             m_innerRadius = rb.resval.rreal;
-            break;
-
-        case AcDb::kDxfReal + 1:
-            m_bandWidth = rb.resval.rreal;
-            break;
-
-        case AcDb::kDxfReal + 2:
-            m_thickness = rb.resval.rreal;
-            break;
-
-        case AcDb::kDxfReal + 3:
-            m_stoneSeatRadius = rb.resval.rreal;
-            break;
-
-        case AcDb::kDxfReal + 4:
-            m_prongRadius = rb.resval.rreal;
-            break;
-
-        case AcDb::kDxfReal + 5:
-            m_prongHeight = rb.resval.rreal;
-            break;
-
-        case AcDb::kDxfReal + 6:
-            m_stoneLength = rb.resval.rreal;
-            break;
-
-        case AcDb::kDxfReal + 7:
-            m_stoneWidth = rb.resval.rreal;
-            break;
-
-        case AcDb::kDxfReal + 8:
-            m_stoneHeight = rb.resval.rreal;
-            break;
-
-        case AcDb::kDxfInt16:
-            m_profileType = static_cast<RingProfileType>(
-                std::max(0, std::min(3, static_cast<int>(rb.resval.rint))));
-            break;
-
-        case AcDb::kDxfInt16 + 1:
-            m_hasStone = rb.resval.rint != 0;
-            break;
-
-        case AcDb::kDxfInt16 + 2:
-            m_settingType = static_cast<SettingType>(std::max(0, std::min(2, static_cast<int>(rb.resval.rint))));
-            break;
-
-        case AcDb::kDxfInt16 + 3:
-            m_prongCount = std::max(3, rb.resval.rlong);
-            break;
-
-        case AcDb::kDxfInt16 + 4:
-            m_railStoneCount = std::max(0, rb.resval.rlong);
-            break;
-
-        case AcDb::kDxfInt16 + 5:
-            m_stoneShapeType = static_cast<StoneShapeType>(
-                std::max(0, std::min(3, static_cast<int>(rb.resval.rint))));
-            break;
-
-        default:
+        }
+        else if (rb.restype == AcDb::kDxfInt32) {
+            // Нашли количество профилей
+            int profCount = rb.resval.rlong;
+            for (int i = 0; i < profCount; ++i) {
+                RingProfileData p;
+                pFiler->readResBuf(&rb); p.id = rb.resval.rlong;
+                pFiler->readResBuf(&rb); p.type = rb.resval.rlong;
+                pFiler->readResBuf(&rb); p.angle = rb.resval.rreal;
+                pFiler->readResBuf(&rb); p.widthScale = rb.resval.rreal;
+                pFiler->readResBuf(&rb); p.thickScale = rb.resval.rreal;
+                ProfOfRing.push_back(p);
+            }
+            break; // Выходим из while, профили прочитаны
+        }
+        else {
             pFiler->pushBackItem();
-            es = Acad::eEndOfFile;
             break;
         }
-
-        if (es == Acad::eEndOfFile)
-            break;
     }
 
-    m_prongRadius = clampMin(m_prongRadius, 0.1);
-    m_prongHeight = clampMin(m_prongHeight, 0.1);
-    m_railStoneCount = std::max(0, m_railStoneCount);
+    // 2. Читаем камни (следом за профилями)
+    if (pFiler->readResBuf(&rb) == Acad::eOk && rb.restype == AcDb::kDxfInt32) {
+        int gemCount = rb.resval.rlong;
+        for (int i = 0; i < gemCount; ++i) {
+            GemData gem;
+            pFiler->readResBuf(&rb); gem.stoneId.setFromOldId(rb.resval.rlong);
+            pFiler->readResBuf(&rb); gem.angle = rb.resval.rreal;
+            pFiler->readResBuf(&rb); gem.attachtype = rb.resval.rlong;
+            pFiler->readResBuf(&rb); gem.prongCount = rb.resval.rlong;
+            pFiler->readResBuf(&rb); gem.stoneSeatRadius = rb.resval.rreal;
+            pFiler->readResBuf(&rb); gem.stoneLength = rb.resval.rreal;
+            pFiler->readResBuf(&rb); gem.stoneWidth = rb.resval.rreal;
+            pFiler->readResBuf(&rb); gem.stoneHeight = rb.resval.rreal;
+            pFiler->readResBuf(&rb); gem.stoneShapeType = (StoneShapeType)rb.resval.rint;
+            gems.push_back(gem);
+        }
+    }
+
     return pFiler->filerStatus();
 }

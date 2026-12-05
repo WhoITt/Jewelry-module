@@ -19,6 +19,7 @@ CJewelryGemstone::CJewelryGemstone()
     m_material = L"Diamond";
     m_refractiveIndex = 2.417;
     m_specificGravity = 3.52;
+    //m_orientation.setToIdentity();
 }
 
 CJewelryGemstone::CJewelryGemstone(const AcGePoint3d& center)
@@ -28,6 +29,7 @@ CJewelryGemstone::CJewelryGemstone(const AcGePoint3d& center)
     m_material = L"Diamond";
     m_refractiveIndex = 2.417;
     m_specificGravity = 3.52;
+    //m_orientation.setToIdentity();
 }
 
 CJewelryGemstone::~CJewelryGemstone()
@@ -97,25 +99,20 @@ Adesk::Boolean CJewelryGemstone::subWorldDraw(AcGiWorldDraw* pWd)
 {
     assertReadEnabled();
 
-    // 1. Создаем массивы
-    AcGePoint3dArray vertices;
+    /*AcGePoint3dArray vertices;
     AcGeVector3dArray normals;
-    AcArray<int> faceList;
+    AcArray<int> faceList;*/
 
-    // 2. Генерируем геометрию
-    buildGemGeometry(vertices, normals, faceList);
+    buildGemGeometry(m_vertices, m_normals, m_faceList);
 
-    // 3. Проверка на пустоту 
-    if (vertices.length() == 0 || faceList.length() == 0)
+    if (m_vertices.length() == 0 || m_faceList.length() == 0)
         return Adesk::kTrue;
 
-    // 4. Отрисовка оболочки (Shell)
-    
     pWd->geometry().shell(
-        vertices.length(),      // Количество вершин
-        vertices.asArrayPtr(),  // Указатель на массив вершин
-        faceList.length(),      // Размер массива индексов (общее кол-во чисел в faceList)
-        (const Adesk::Int32*)faceList.asArrayPtr() 
+        m_vertices.length(),
+        m_vertices.asArrayPtr(),
+        m_faceList.length(),
+        (const Adesk::Int32*)m_faceList.asArrayPtr()
     );
 
     return Adesk::kTrue;
@@ -143,7 +140,19 @@ Acad::ErrorStatus CJewelryGemstone::subGetOsnapPoints(
 Acad::ErrorStatus CJewelryGemstone::subTransformBy(const AcGeMatrix3d& xform)
 {
     assertWriteEnabled();
+
     m_center.transformBy(xform);
+
+    for (int i = 0; i < m_vertices.size(); ++i)
+    {
+        m_vertices[i].transformBy(xform);
+    }
+
+    for (int i = 0; i < m_normals.size(); ++i)
+    {
+        m_normals[i].transformBy(xform);
+    }
+   
     return Acad::eOk;
 }
 

@@ -439,12 +439,12 @@ Acad::ErrorStatus CPearGemstone::subMoveGripPointsAt(
     return Acad::eOk;
 }
 
-Acad::ErrorStatus CPearGemstone::subTransformBy(const AcGeMatrix3d& xform)
-{
-    assertWriteEnabled();
-    m_center.transformBy(xform);
-    return Acad::eOk;
-}
+//Acad::ErrorStatus CPearGemstone::subTransformBy(const AcGeMatrix3d& xform)
+//{
+//    assertWriteEnabled();
+//    m_center.transformBy(xform);
+//    return Acad::eOk;
+//}
 
 Acad::ErrorStatus CPearGemstone::subGetGeomExtents(AcDbExtents& extents) const
 {

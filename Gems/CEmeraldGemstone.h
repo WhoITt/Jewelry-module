@@ -65,7 +65,7 @@ protected:
         const AcDbIntArray& indices,
         const AcGeVector3d& offset) override;
 
-    virtual Acad::ErrorStatus subTransformBy(const AcGeMatrix3d& xform) override;
+    //virtual Acad::ErrorStatus subTransformBy(const AcGeMatrix3d& xform) override;
     virtual Acad::ErrorStatus subGetGeomExtents(AcDbExtents& extents) const override;
 
 protected:

@@ -8,29 +8,60 @@
 #include "gevec3d.h"
 #include "gemat3d.h"
 
-#include "Gems/CJewelryGemstone.h"
+#include "../Gems/CJewelryGemstone.h"
+
+class RingProfileLibrary;
+
+struct RingProfileData 
+{
+    int id;
+    int type = 0;
+    double angle = 0.0;
+    double widthScale=2.8;  
+    double thickScale=2.2;   
+
+};
+
+enum RingProfileType
+{
+    kProfileHalfRound = 0,
+    kProfileFlat = 1,
+    kProfileComfort = 2,
+    kProfileConcave = 3
+};
+
+enum SettingType
+{
+    kSettingNone = 0,
+    kSettingProng = 1,
+    kSettingBezel = 2
+};
+
+typedef CJewelryGemstone::OutlineShape StoneShapeType;
+
+struct GemData {
+    AcDbSoftPointerId stoneId = nullptr;
+    StoneShapeType stoneShapeType = CJewelryGemstone::kOutlineRound;
+    double angle = 0.0;
+    int attachtype = kSettingProng;
+    int prongCount = 4;
+    double stoneSeatRadius = 1.0;
+    double stoneLength = 2.4;
+    double stoneWidth = 2.4;
+    double stoneHeight = 1.7;
+    double prongRadius = 0.48;
+    double prongHeight = 1.15;
+    AcGePoint3d stoneCenter;
+    double lastAppliedAngle=0.0;
+    SettingType set=kSettingNone;
+};
 
 class CRingEntity : public NcDbEntity
 {
 public:
     ACRX_DECLARE_MEMBERS(CRingEntity);
 
-    enum RingProfileType
-    {
-        kProfileHalfRound = 0,
-        kProfileFlat = 1,
-        kProfileComfort = 2,
-        kProfileConcave = 3
-    };
-
-    enum SettingType
-    {
-        kSettingNone = 0,
-        kSettingProng = 1,
-        kSettingBezel = 2
-    };
-
-    typedef CJewelryGemstone::OutlineShape StoneShapeType;
+    
 
 public:
     CRingEntity();
@@ -42,129 +73,126 @@ public:
     virtual ~CRingEntity();
 
 public:
+    Acad::ErrorStatus AddGem(GemData);
+    std::vector<RingProfileData> ProfOfRing;
+    std::vector<GemData> gems;
+    const std::vector<RingProfileData>& getProfList() const;
+    void getSurroundingProfiles(double angleRad,
+        const RingProfileData*& profA,
+        const RingProfileData*& profB,
+        double& t) const;
+    double getWidthAtAngle(double angleRad) const;
+    double getThicknessAtAngle(double angleRad) const;
+    Acad::ErrorStatus setStoneByAngle(double angleDeg,int);
+    AcGePoint3d getGemPosition(double angleDeg) const;
     AcGePoint3d center() const
     {
         assertReadEnabled();
         return m_center;
     }
-
+    //поменять тут, чтоб геттеры принималь индекс
     double innerRadius() const
     {
         assertReadEnabled();
         return m_innerRadius;
     }
 
-    double bandWidth() const
+    double bandWidth(int index) const
     {
         assertReadEnabled();
-        return m_bandWidth;
+        return ProfOfRing[index].widthScale;
     }
 
-    double thickness() const
+    double thickness(int index) const
     {
         assertReadEnabled();
-        return m_thickness;
+        return ProfOfRing[index].thickScale;
     }
 
-    RingProfileType profileType() const
+    AcGePoint3d stoneCenter(int i) const
     {
         assertReadEnabled();
-        return m_profileType;
+        return gems[i].stoneCenter;
     }
 
-    AcGePoint3d stoneCenter() const
+    double stoneSeatRadius(int i) const
     {
         assertReadEnabled();
-        return m_stoneCenter;
+        return gems[i].stoneSeatRadius;
     }
 
-    double stoneSeatRadius() const
+    int prongCount(int i) const
     {
         assertReadEnabled();
-        return m_stoneSeatRadius;
+        return gems[i].prongCount;
     }
 
-    bool hasStone() const
+    double prongRadius(int i) const
     {
         assertReadEnabled();
-        return m_hasStone;
+        return gems[i].prongRadius;
     }
 
-    SettingType settingType() const
+    double prongHeight(int i) const
     {
         assertReadEnabled();
-        return m_settingType;
+        return gems[i].prongHeight;
     }
 
-    int prongCount() const
+    double stoneLength(int i) const
     {
         assertReadEnabled();
-        return m_prongCount;
+        return gems[i].stoneLength;
     }
 
-    double prongRadius() const
+    double stoneWidth(int index) const
     {
         assertReadEnabled();
-        return m_prongRadius;
+        return gems[index].stoneWidth;
     }
 
-    double prongHeight() const
+    double stoneHeight(int i) const
     {
         assertReadEnabled();
-        return m_prongHeight;
+        return gems[i].stoneHeight;
     }
 
-    double stoneLength() const
+    StoneShapeType stoneShapeType(int i) const
     {
         assertReadEnabled();
-        return m_stoneLength;
+        return gems[i].stoneShapeType;
     }
 
-    double stoneWidth() const
+    AcDbObjectId linkedStoneId(int i) const
     {
         assertReadEnabled();
-        return m_stoneWidth;
-    }
-
-    double stoneHeight() const
-    {
-        assertReadEnabled();
-        return m_stoneHeight;
-    }
-
-    StoneShapeType stoneShapeType() const
-    {
-        assertReadEnabled();
-        return m_stoneShapeType;
-    }
-
-    AcDbObjectId linkedStoneId() const
-    {
-        assertReadEnabled();
-        return m_linkedStoneId;
+        return gems[i].stoneId;
     }
 
 public:
+    //Acad::ErrorStatus setUpdatedProfList(std::vector<RingProfileData>);
+    Acad::ErrorStatus AddExtraProfile( int type, double angle, double ws, double ts);
     Acad::ErrorStatus setCenter(const AcGePoint3d& center);
     Acad::ErrorStatus setInnerRadius(double radius);
-    Acad::ErrorStatus setBandWidth(double width);
-    Acad::ErrorStatus setThickness(double thickness);
-    Acad::ErrorStatus setProfileType(RingProfileType type);
-    Acad::ErrorStatus setStoneCenter(const AcGePoint3d& center);
-    Acad::ErrorStatus setStoneSeatRadius(double radius);
-    Acad::ErrorStatus setHasStone(bool value);
-    Acad::ErrorStatus setSettingType(SettingType type);
-    Acad::ErrorStatus setProngCount(int count);
-    Acad::ErrorStatus setProngRadius(double radius);
-    Acad::ErrorStatus setProngHeight(double height);
-    Acad::ErrorStatus setStoneDimensions(double length, double width, double height);
-    Acad::ErrorStatus setStoneShapeType(StoneShapeType type);
-    Acad::ErrorStatus setLinkedStoneId(const AcDbObjectId& id);
-    Acad::ErrorStatus clearLinkedStoneId();
+    Acad::ErrorStatus setBandWidth(int index, double width);
+    Acad::ErrorStatus setThickness(int index, double thickness);
+    Acad::ErrorStatus setRingProfileLibruary(RingProfileLibrary& lib);
+    Acad::ErrorStatus setStoneCenter(const AcGePoint3d& center,int);
+    Acad::ErrorStatus setStoneSeatRadius(double radius, int index);
+    //Acad::ErrorStatus setHasStone(bool value);
+    Acad::ErrorStatus setSettingType(SettingType type,int);
+    Acad::ErrorStatus setProngCount(int count,int index);
+    Acad::ErrorStatus setProngRadius(double radius,int index);
+    Acad::ErrorStatus setProngHeight(double height,int);
+    Acad::ErrorStatus setStoneDimensions(double length, double width, double height,int);
+    Acad::ErrorStatus setStoneShapeType(StoneShapeType type,int);
+    Acad::ErrorStatus setLinkedStoneId(const AcDbObjectId& id,int);
+    //Acad::ErrorStatus clearLinkedStoneId();
 
 public:
+    static void resampleByRays(const AcGePoint3dArray& src, int n, std::vector<AcGePoint2d>& out);
     void buildRingGeometry(
-        AcGePoint3dArray& vertices,
+         AcGePoint3dArray& vertices,
         AcArray<Adesk::Int32>& faceList) const;
 
 public:
@@ -192,57 +220,48 @@ private:
     static const int kRingSegmentCount = 64;
     static const int kProngSegmentCount = 10;
 
-    enum GripIndex
-    {
-        kGripCenter = 0,
-        kGripOuterRadius = 1,
-        kGripInnerRadius = 2,
-        kGripThickness = 3,
-        kGripSeatCenter = 4,
-        kGripSeatRadius = 5
-    };
-
 private:
-    AcGePoint3d sweepProfilePoint(double sweepRadius, double localX, double localZ, int segment) const;
+    AcGePoint3d sweepProfilePoint(double sweepRadius, double localX, double localZ, double angleRad) const;
     void appendQuad(
         AcArray<Adesk::Int32>& faceList,
         Adesk::Int32 a,
         Adesk::Int32 b,
         Adesk::Int32 c,
         Adesk::Int32 d) const;
-    void buildProfileContour(AcGePoint3dArray& profilePoints) const;
+    void buildProfileContour(AcGePoint3dArray& profilePoints, int) const;
     void appendProngsGeometry(
         AcGePoint3dArray& vertices,
-        AcArray<Adesk::Int32>& faceList) const;
+        AcArray<Adesk::Int32>& faceList,int) const;
     void appendBezelGeometry(
         AcGePoint3dArray& vertices,
-        AcArray<Adesk::Int32>& faceList) const;
+        AcArray<Adesk::Int32>& faceList,int) const;
     void appendProngCylinder(
         const AcGePoint3d& baseCenter,
         AcGePoint3dArray& vertices,
-        AcArray<Adesk::Int32>& faceList) const;
-    void updateSeatCenterFromCurrentRing();
-    void transformLinkedStone(const AcGeMatrix3d& xform);
-    void syncLinkedStoneToSeat();
+        AcArray<Adesk::Int32>& faceList,int) const;
+    void updateSeatCenterFromCurrentRing(double,int);
+    void transformLinkedStone(const AcGeMatrix3d& xform,int);
+    void syncLinkedStoneToSeat(int);
 
 private:
     AcGePoint3d m_center;
     double m_innerRadius;
-    double m_bandWidth;
-    double m_thickness;
-    RingProfileType m_profileType;
-    AcGePoint3d m_stoneCenter;
-    double m_stoneSeatRadius;
-    bool m_hasStone;
-    SettingType m_settingType;
-    int m_prongCount;
-    double m_prongRadius;
-    double m_prongHeight;
-    double m_stoneLength;
-    double m_stoneWidth;
-    double m_stoneHeight;
+    RingProfileLibrary* lib;
+    //AcGePoint3d m_stoneCenter;
+    //double m_stoneSeatRadius;
+    //bool m_hasStone;
+    //SettingType m_settingType;
+    //int m_prongCount;
+   
+    //double m_stoneLength;
+    //double m_stoneWidth;
+    //double m_stoneHeight;
+   
+    //
     int m_railStoneCount;
-    StoneShapeType m_stoneShapeType;
-    AcDbSoftPointerId m_linkedStoneId;
+   
+     
+
+ 
     AcArray<AcDbSoftPointerId> m_linkedRailStoneIds;
 };
