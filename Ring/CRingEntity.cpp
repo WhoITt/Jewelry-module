@@ -150,10 +150,9 @@ AcGePoint3d CRingEntity::getGemPosition(double angleDeg) const {
     double rad = angleDeg * M_PI / 180.0;
     double thickness = getThicknessAtAngle(rad);
     double radius = m_innerRadius + thickness;
-    //double liftY = thickness;// *0.5;
-
+   
     return m_center + AcGeVector3d(
-        radius * std::cos(rad),
+        -radius * std::cos(rad),
         0.0, 
         radius * std::sin(rad)
     );
@@ -606,6 +605,18 @@ void CRingEntity::appendBezelGeometry(
         appendQuad(faceList, innerBottomStart + i, innerTopStart + i, innerTopStart + next, innerBottomStart + next);
         appendQuad(faceList, outerTopStart + i, outerTopStart + next, innerTopStart + next, innerTopStart + i);
     }
+
+    AcGePoint3d newPos = getGemPosition(gems[index].angle);
+    AcGeVector3d vec = newPos - gems[index].stoneCenter;
+    AcGeMatrix3d rotatemat;
+
+    rotatemat.setToRotation((gems[index].angle-90.0)* M_PI / 180.0, AcGeVector3d::kYAxis, newPos);
+
+    for (int i = startIndex; i < vertices.length(); ++i)
+    {
+        vertices[i].transformBy(AcGeMatrix3d::translation(vec));
+        vertices[i].transformBy(rotatemat);
+    }
 }
 
 void CRingEntity::updateSeatCenterFromCurrentRing(double clickAngleDeg, int index)
@@ -639,26 +650,15 @@ void CRingEntity::transformLinkedStone(const AcGeMatrix3d& xform,int index)
 
 void CRingEntity::syncLinkedStoneToSeat(int index)
 {
-    if (gems[index].stoneId.isNull())
-        return;
+    if (gems[index].stoneId.isNull()) return;
 
     CJewelryGemstone* pGemstone = nullptr;
-    if (acdbOpenObject(pGemstone, gems[index].stoneId, AcDb::kForWrite) != Acad::eOk || pGemstone == nullptr)
-        return;
-
-    AcDbExtents extents;
-    if (pGemstone->subGetGeomExtents(extents) != Acad::eOk)
+    if (acdbOpenObject(pGemstone, gems[index].stoneId, AcDb::kForWrite) == Acad::eOk && pGemstone != nullptr)
     {
+        AcGeVector3d offset = gems[index].stoneCenter - pGemstone->center();
+        pGemstone->transformBy(AcGeMatrix3d::translation(offset));
         pGemstone->close();
-        return;
     }
-    const AcGePoint3d currentAnchor(
-        (extents.minPoint().x + extents.maxPoint().x) * 0.5,
-        (extents.minPoint().y + extents.maxPoint().y) * 0.5,
-        extents.minPoint().z);
-
-    pGemstone->transformBy(AcGeMatrix3d::translation(gems[index].stoneCenter - currentAnchor));
-    pGemstone->close();
 }
 
 void CRingEntity::appendProngsGeometry(
@@ -852,6 +852,17 @@ void CRingEntity::appendProngsGeometry(
             appendQuad(faceList, baseInner0, baseOuter0, baseOuter1, baseInner1);
             appendQuad(faceList, topInner0, topInner1, topOuter1, topOuter0);
         }
+    }
+    AcGePoint3d newPos = getGemPosition(gems[index].angle);
+    AcGeVector3d vec = newPos - gems[index].stoneCenter;
+    AcGeMatrix3d rotatemat;
+
+    rotatemat.setToRotation((gems[index].angle-90.0) * M_PI / 180.0, AcGeVector3d::kYAxis, newPos);
+   
+    for (int i = startIndex; i < vertices.length(); ++i)
+    {
+        vertices[i].transformBy(AcGeMatrix3d::translation(vec));
+        vertices[i].transformBy(rotatemat);
     }
 }
 

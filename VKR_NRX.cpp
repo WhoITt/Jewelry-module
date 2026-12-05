@@ -15,7 +15,7 @@
 #include "Gems/CMarquiseGemstone.h"
 #include "ProfileLibruary/RingProfileLibrary.h"
 #include "Dialogs/AddRingProfileDialog.h"
-#include "ChangeGemAttachParamsDialog.h"
+#include "Dialogs/ChangeGemAttachParamsDialog.h"
 
 static QApplication* g_pQApp = nullptr;
 std::unique_ptr<RingProfileLibrary> lib;
@@ -156,27 +156,24 @@ static void applyRingDialogColor(CRingEntity* pRing, const RingSelectorDialogQt&
     pRing->setColor(ringColor);
 }
 
-static void updateRingStoneData(
-    CRingEntity* pRing,
-    const RingSelectorDialogQt& dialog,
-    const CJewelryGemstone* pStone,
-    const AcDbObjectId& stoneId, 
-    double angleDeg)
-{
-    if (pRing == nullptr || pStone == nullptr)
-        return;
-    for (int i = 0; i < pRing->gems.size(); ++i)
-    {
-        pRing->setStoneSeatRadius(dialog.recommendedSeatRadius(i),i);
-        pRing->setStoneDimensions(dialog.gemLength(i), dialog.gemWidth(i), dialog.gemHeight(i),i);
-        pRing->setStoneShapeType(pStone->outlineShape(),i);
-
-        //pRing->setStoneByAngle(angleDeg,i);
-
-        //pRing->setLinkedStoneId(stoneId,i);
-    }
-   
-}
+//static void updateRingStoneData(
+//    CRingEntity* pRing,
+//    const RingSelectorDialogQt& dialog,
+//    const CJewelryGemstone* pStone,
+//    const AcDbObjectId& stoneId, 
+//    double angleDeg)
+//{
+//    if (pRing == nullptr || pStone == nullptr)
+//        return;
+//    for (int i = 0; i < pRing->gems.size(); ++i)
+//    {
+//        pRing->setStoneSeatRadius(dialog.recommendedSeatRadius(i),i);
+//        pRing->setStoneDimensions(dialog.gemLength(i), dialog.gemWidth(i), dialog.gemHeight(i),i);
+//        pRing->setStoneShapeType(pStone->outlineShape(),i);
+//
+//    }
+//   
+//}
 
 static void printGemstoneSummary(
     const wchar_t* title,
@@ -529,41 +526,13 @@ void cmdAttachStoneToRing()
     ChangeGemAttachParamsDialog dialog;
     dialog.setRing(*pRing);
     dialog.setGemToAttach(newGem);
-
+    dialog.setgemtoedit(*pGemstone);
     if (dialog.exec() == QDialog::Accepted)
     {
         if (pRing->gems.empty()) return;
-
-        int newGemIndex = pRing->gems.size() - 1;
-        double finalAngle = pRing->gems[newGemIndex].angle;
-        AcGePoint3d targetPos = pRing->getGemPosition(finalAngle);
-
-        AcGeVector3d radial = targetPos - pRing->center();
-        radial.normalize();
-
-        // Ось Z = radial (наружу)
-        AcGeVector3d zAxis = radial;
-        // Ось X = перпендикуляр (например, глобальный Y, скрещенный с radial)
-        AcGeVector3d xAxis = AcGeVector3d::kYAxis.crossProduct(zAxis).normalize();
-        // Ось Y = Z x X
-        AcGeVector3d yAxis = zAxis.crossProduct(xAxis);
-
-        // 2. Строим матрицу, которая ставит камень в точку targetPos с нужными осями
-        AcGeMatrix3d orientMat;
-        orientMat.setCoordSystem(targetPos, xAxis, yAxis, zAxis);
-
-        AcGeVector3d shiftToOrigin(
-            -pGemstone->center().x,
-            -pGemstone->center().y,
-            -pGemstone->center().z
-        );
-        pGemstone->transformBy(AcGeMatrix3d::translation(shiftToOrigin)); 
-        pGemstone->transformBy(orientMat); 
-
-        pRing->gems[newGemIndex].stoneCenter = targetPos;
     }
 
-    pRing->recordGraphicsModified();
+    //pRing->recordGraphicsModified();
     pGemstone->close();
     pRing->close();
 }

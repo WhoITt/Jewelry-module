@@ -65,9 +65,7 @@
     <ClCompile Include="ProfileLibruary\RingProfileLibrary.cpp">
       <Filter>Profiles</Filter>
     </ClCompile>
-    <ClCompile Include="ChangeGemAttachParamsDialog.cpp">
-      <Filter>Dialogs</Filter>
-    </ClCompile>
+    <ClCompile Include="Dialogs\ChangeGemAttachParamsDialog.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="VKR_NRX.h" />
@@ -125,6 +123,7 @@
     <ClInclude Include="Gems\CJewelryGemstone.h">
       <Filter>Gems</Filter>
     </ClInclude>
+    <ClInclude Include="Dialogs\ChangeGemAttachParamsDialog.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="res\VKR_NRX.rc">

@@ -56,7 +56,7 @@ void ChangeGemAttachParamsDialog::setupUi()
     m_sliderAngle->setRange(0, 360);
     m_sliderAngle->setEnabled(false); 
 
-    m_labelAngle = new QLabel(QString::fromWCharArray(L"-°"), this);
+    m_labelAngle = new QLabel(QString::fromWCharArray(L"°"), this);
     m_labelAngle->setMinimumWidth(40);
 
     controlAngle->addWidget(labelAngle);        
@@ -106,7 +106,7 @@ void ChangeGemAttachParamsDialog::rebuildList()
     m_selectedIndex = -1;
 
     for (size_t i = 0; i < m_ring->gems.size(); ++i) {
-        QString info = QString(tr("Камень %1 | Угол: %2° | Закрепка: %3"))
+        QString info = QString::fromWCharArray(L"Камень %1 | Угол: %2° | Закрепка: %3")
             .arg(i + 1)
             .arg(m_ring->gems[i].angle)
             .arg(m_ring->gems[i].attachtype); 
@@ -160,6 +160,11 @@ void ChangeGemAttachParamsDialog::setRing(CRingEntity&ring)
     return;
 }
 
+void ChangeGemAttachParamsDialog::setgemtoedit(CJewelryGemstone&gem)
+{
+    stone = &gem;
+}
+
 void ChangeGemAttachParamsDialog::onListItemSelected()
 {
 
@@ -208,6 +213,30 @@ void ChangeGemAttachParamsDialog::onSliderChanged(int value)
             .arg(m_ring->gems[m_selectedIndex].attachtype));
     }
 
+    AcGePoint3d newPos = m_ring->getGemPosition(value);
+    AcGeVector3d vec = newPos - m_ring->gems[m_selectedIndex].stoneCenter;
+    AcGeMatrix3d rotatemat;
+
+    if (stone != nullptr && stone->id() == m_ring->gems[m_selectedIndex].stoneId)
+    {
+        stone->transformBy(AcGeMatrix3d::translation(vec));
+        m_ring->gems[m_selectedIndex].stoneCenter = newPos;
+        rotatemat.setToRotation(value * M_PI / 180.0, AcGeVector3d::kYAxis, newPos);
+        stone->transformBy(rotatemat);
+    }
+    else
+    {
+        CJewelryGemstone* pGemstone = nullptr;
+        if (acdbOpenObject(pGemstone, m_ring->gems[m_selectedIndex].stoneId, AcDb::kForWrite) == Acad::eOk && pGemstone != nullptr)
+        {
+            pGemstone->transformBy(AcGeMatrix3d::translation(vec));
+            m_ring->gems[m_selectedIndex].stoneCenter = newPos;
+            rotatemat.setToRotation(value * M_PI / 180.0, AcGeVector3d::kYAxis, newPos);
+            pGemstone->transformBy(rotatemat);
+            pGemstone->close();
+        }
+    }
+
     m_ring->gems[m_selectedIndex].angle = double(value);
     m_labelAngle->setText(QString::number(value) + QString::fromWCharArray(L"°"));
     m_ring->recordGraphicsModified();
@@ -236,11 +265,13 @@ void ChangeGemAttachParamsDialog::onDeleteClicked()
     m_ring->gems.erase(m_ring->gems.begin() + m_selectedIndex);
     m_selectedIndex = -1;
     rebuildList(); 
+    m_ring->recordGraphicsModified();
 }
 
 void ChangeGemAttachParamsDialog::onProngCountChanged(int value)
 {
     m_ring->setProngCount(value, m_selectedIndex);
+    m_ring->recordGraphicsModified();
 }
 
 void ChangeGemAttachParamsDialog::onEditClicked()
@@ -284,4 +315,5 @@ void ChangeGemAttachParamsDialog::onEditClicked()
 
     pGemstone->close();
     rebuildList();
+    m_ring->recordGraphicsModified();
 }

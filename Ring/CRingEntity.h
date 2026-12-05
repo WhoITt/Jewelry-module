@@ -45,7 +45,7 @@ struct GemData {
     double angle = 0.0;
     int attachtype = kSettingProng;
     int prongCount = 4;
-    double stoneSeatRadius = 1.0;
+    double stoneSeatRadius = 0.5;
     double stoneLength = 2.4;
     double stoneWidth = 2.4;
     double stoneHeight = 1.7;
@@ -90,7 +90,7 @@ public:
         assertReadEnabled();
         return m_center;
     }
-    //поменять тут, чтоб геттеры принималь индекс
+   
     double innerRadius() const
     {
         assertReadEnabled();
@@ -246,22 +246,7 @@ private:
 private:
     AcGePoint3d m_center;
     double m_innerRadius;
-    RingProfileLibrary* lib;
-    //AcGePoint3d m_stoneCenter;
-    //double m_stoneSeatRadius;
-    //bool m_hasStone;
-    //SettingType m_settingType;
-    //int m_prongCount;
-   
-    //double m_stoneLength;
-    //double m_stoneWidth;
-    //double m_stoneHeight;
-   
-    //
+    RingProfileLibrary* lib=nullptr;
     int m_railStoneCount;
-   
-     
-
- 
     AcArray<AcDbSoftPointerId> m_linkedRailStoneIds;
 };

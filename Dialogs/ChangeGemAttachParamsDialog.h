@@ -19,7 +19,9 @@ public:
 
     void setGemArray(std::vector<GemData>& gemsarr);
     void setGemToAttach(GemData& gem);
-    //std::vector<GemData> getGems() const { return m_ring->gems; }
+    void setgemtoedit(CJewelryGemstone&);
+    CJewelryGemstone* stone = nullptr;
+
     void setRing(CRingEntity&);
 private:
     void setupUi();

@@ -203,8 +203,8 @@
     </ResourceCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="ChangeGemAttachParamsDialog.cpp" />
     <ClCompile Include="Dialogs\AddRingProfileDialog.cpp" />
+    <ClCompile Include="Dialogs\ChangeGemAttachParamsDialog.cpp" />
     <ClCompile Include="Gems\CCustomGemstone.cpp" />
     <ClCompile Include="Gems\CEmeraldGemstone.cpp" />
     <ClCompile Include="Gems\CJewelryGemstone.cpp" />
@@ -236,6 +236,7 @@
   <ItemGroup>
     <ClInclude Include="ChangeGemAttachParamsDialog.h" />
     <ClInclude Include="Dialogs\AddRingProfileDialog.h" />
+    <ClInclude Include="Dialogs\ChangeGemAttachParamsDialog.h" />
     <ClInclude Include="Gems\CCustomGemstone.h" />
     <ClInclude Include="Gems\CEmeraldGemstone.h" />
     <ClInclude Include="Gems\CJewelryGemstone.h" />
