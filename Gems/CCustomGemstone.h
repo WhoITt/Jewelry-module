@@ -70,6 +70,7 @@ public:
     double totalHeight() const;
 
 public:
+    AcGePoint3d getPointOnCircleLocal(double radius, int i, int n, double z) const;
     Acad::ErrorStatus setGirdleDiameter(double diameter);
     Acad::ErrorStatus setTotalHeight(double height);
     virtual Nano::ErrorStatus setTablePercent(double percent) override;

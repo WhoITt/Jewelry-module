@@ -216,7 +216,7 @@ void CMarquiseGemstone::createMarquiseProfile(
         double sharpFactor = 1.0 - 0.25 * std::fabs(std::sin(angle));
         x *= sharpFactor;
 
-        points.append(AcGePoint3d(m_center.x + x, m_center.y + y, z));
+        points.append(AcGePoint3d(x, y, z)); // m_center больше не прибавляется
     }
 }
 
@@ -231,9 +231,9 @@ void CMarquiseGemstone::buildGemGeometry(
     normals.setLogicalLength(0);
     faceList.setLogicalLength(0);
 
-    const double girdleZ = m_center.z;
-    const double tableZ = m_center.z + m_crownHeight;
-    const double culetZ = m_center.z - m_pavilionDepth;
+    const double girdleZ = 0.0;              // было m_center.z
+    const double tableZ = m_crownHeight;     // было m_center.z + m_crownHeight
+    const double culetZ = -m_pavilionDepth;  // было m_center.z - m_pavilionDepth
 
     const double halfWidth = m_width / 2.0;
     const double halfLength = m_length / 2.0;
@@ -242,14 +242,14 @@ void CMarquiseGemstone::buildGemGeometry(
     const int tableStart = vertices.length();
 
     AcGePoint3d tablePts[8];
-    tablePts[0] = AcGePoint3d(m_center.x + halfLength * tableScale * 0.9, m_center.y, tableZ);
-    tablePts[1] = AcGePoint3d(m_center.x + halfLength * tableScale * 0.5, m_center.y + halfWidth * tableScale * 0.9, tableZ);
-    tablePts[2] = AcGePoint3d(m_center.x, m_center.y + halfWidth * tableScale, tableZ);
-    tablePts[3] = AcGePoint3d(m_center.x - halfLength * tableScale * 0.5, m_center.y + halfWidth * tableScale * 0.9, tableZ);
-    tablePts[4] = AcGePoint3d(m_center.x - halfLength * tableScale * 0.9, m_center.y, tableZ);
-    tablePts[5] = AcGePoint3d(m_center.x - halfLength * tableScale * 0.5, m_center.y - halfWidth * tableScale * 0.9, tableZ);
-    tablePts[6] = AcGePoint3d(m_center.x, m_center.y - halfWidth * tableScale, tableZ);
-    tablePts[7] = AcGePoint3d(m_center.x + halfLength * tableScale * 0.5, m_center.y - halfWidth * tableScale * 0.9, tableZ);
+    tablePts[0] = AcGePoint3d(halfLength * tableScale * 0.9, 0.0, tableZ);
+    tablePts[1] = AcGePoint3d(halfLength * tableScale * 0.5, halfWidth * tableScale * 0.9, tableZ);
+    tablePts[2] = AcGePoint3d(0.0, halfWidth * tableScale, tableZ);
+    tablePts[3] = AcGePoint3d(-halfLength * tableScale * 0.5, halfWidth * tableScale * 0.9, tableZ);
+    tablePts[4] = AcGePoint3d(-halfLength * tableScale * 0.9, 0.0, tableZ);
+    tablePts[5] = AcGePoint3d(-halfLength * tableScale * 0.5, -halfWidth * tableScale * 0.9, tableZ);
+    tablePts[6] = AcGePoint3d(0.0, -halfWidth * tableScale, tableZ);
+    tablePts[7] = AcGePoint3d(halfLength * tableScale * 0.5, -halfWidth * tableScale * 0.9, tableZ);
 
     for (int i = 0; i < 8; ++i)
     {
@@ -273,9 +273,9 @@ void CMarquiseGemstone::buildGemGeometry(
         double x = halfLength * ellipseX * sharpFactor;
         double y = halfWidth * ellipseY;
 
-        AcGePoint3d girdlePt(m_center.x + x, m_center.y + y, girdleZ);
-        vertices.append(girdlePt);
+        vertices.append(AcGePoint3d(x, y, girdleZ)); // без m_center
 
+        // нормаль и так считалась от локальных x, y — теперь она честная
         AcGeVector3d normal(x, y, 0.0);
         normal.normalize();
         normals.append(normal);
@@ -285,10 +285,10 @@ void CMarquiseGemstone::buildGemGeometry(
 
     const double culetScale = 0.05;
     AcGePoint3d culetPts[4];
-    culetPts[0] = AcGePoint3d(m_center.x + halfLength * culetScale, m_center.y, culetZ);
-    culetPts[1] = AcGePoint3d(m_center.x, m_center.y + halfWidth * culetScale, culetZ);
-    culetPts[2] = AcGePoint3d(m_center.x - halfLength * culetScale, m_center.y, culetZ);
-    culetPts[3] = AcGePoint3d(m_center.x, m_center.y - halfWidth * culetScale, culetZ);
+    culetPts[0] = AcGePoint3d(halfLength * culetScale, 0.0, culetZ);
+    culetPts[1] = AcGePoint3d(0.0, halfWidth * culetScale, culetZ);
+    culetPts[2] = AcGePoint3d(-halfLength * culetScale, 0.0, culetZ);
+    culetPts[3] = AcGePoint3d(0.0, -halfWidth * culetScale, culetZ);
 
     for (int i = 0; i < 4; ++i)
     {
@@ -357,6 +357,13 @@ void CMarquiseGemstone::buildGemGeometry(
     faceList.append(4);
     for (int i = 3; i >= 0; --i)
         faceList.append(culetStart + i);
+
+    AcGeMatrix3d align;
+    align.setToRotation(-90.0 * M_PI / 180.0, AcGeVector3d::kYAxis, AcGePoint3d::kOrigin);
+    for (int i = 0; i < vertices.length(); ++i)
+        vertices[i].transformBy(align);
+    for (int i = 0; i < normals.length(); ++i)
+        normals[i].transformBy(align);
 }
 
 Acad::ErrorStatus CMarquiseGemstone::subGetGripPoints(
@@ -371,17 +378,23 @@ Acad::ErrorStatus CMarquiseGemstone::subGetGripPoints(
     const double tableScale = m_tablePercent / 100.0;
     const double tableTipX = halfLength * tableScale * TABLE_TIP_FACTOR;
 
+    auto toWorld = [&](const AcGeVector3d& local) {
+        AcGeVector3d v = local;
+        v.transformBy(m_xform);
+        return m_center + v;
+        };
+
     gripPoints.append(m_center);
-    gripPoints.append(m_center + AcGeVector3d(halfLength, 0.0, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(0.0, halfWidth, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(0.0, 0.0, m_crownHeight));
-    gripPoints.append(m_center + AcGeVector3d(0.0, 0.0, -m_pavilionDepth));
-    gripPoints.append(m_center + AcGeVector3d(-halfLength, 0.0, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(0.0, -halfWidth, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(-tableTipX, 0.0, m_crownHeight));
-    gripPoints.append(m_center + AcGeVector3d(tableTipX, 0.0, m_crownHeight));
-    gripPoints.append(m_center + AcGeVector3d(0.0, -halfWidth * tableScale, m_crownHeight));
-    gripPoints.append(m_center + AcGeVector3d(0.0, halfWidth * tableScale, m_crownHeight));
+    gripPoints.append(toWorld(AcGeVector3d(halfLength, 0.0, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, halfWidth, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, 0.0, m_crownHeight)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, 0.0, -m_pavilionDepth)));
+    gripPoints.append(toWorld(AcGeVector3d(-halfLength, 0.0, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, -halfWidth, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(-tableTipX, 0.0, m_crownHeight)));
+    gripPoints.append(toWorld(AcGeVector3d(tableTipX, 0.0, m_crownHeight)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, -halfWidth * tableScale, m_crownHeight)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, halfWidth * tableScale, m_crownHeight)));
 
     return Acad::eOk;
 }
@@ -392,18 +405,27 @@ Acad::ErrorStatus CMarquiseGemstone::subMoveGripPointsAt(
 {
     assertWriteEnabled();
 
+    AcGeMatrix3d inv = m_xform;
+    if (fabs(inv.det()) < 1e-12)
+        return Acad::eInvalidInput;
+    inv.invert();
+
+    AcGeVector3d localOffset = offset;
+    localOffset.transformBy(inv);
+
     for (int i = 0; i < indices.length(); ++i)
     {
         switch (indices[i])
         {
         case kGripCenter:
-            m_center += offset;
+            m_center += offset; // центр — в мировых координатах
             break;
 
         case kGripLengthPos:
         case kGripLengthNeg:
         {
-            const double newLength = m_length + (indices[i] == kGripLengthPos ? 2.0 : -2.0) * offset.x;
+            const double newLength =
+                m_length + (indices[i] == kGripLengthPos ? 2.0 : -2.0) * localOffset.x;
             if (newLength > 1.0)
                 m_length = newLength;
             break;
@@ -412,7 +434,8 @@ Acad::ErrorStatus CMarquiseGemstone::subMoveGripPointsAt(
         case kGripWidthPos:
         case kGripWidthNeg:
         {
-            const double newWidth = m_width + (indices[i] == kGripWidthPos ? 2.0 : -2.0) * offset.y;
+            const double newWidth =
+                m_width + (indices[i] == kGripWidthPos ? 2.0 : -2.0) * localOffset.y;
             if (newWidth > 0.5)
                 m_width = newWidth;
             break;
@@ -420,7 +443,7 @@ Acad::ErrorStatus CMarquiseGemstone::subMoveGripPointsAt(
 
         case kGripCrownTop:
         {
-            const double newCrownHeight = m_crownHeight + offset.z;
+            const double newCrownHeight = m_crownHeight + localOffset.z;
             if (newCrownHeight > 0.1)
             {
                 m_totalDepth += newCrownHeight - m_crownHeight;
@@ -431,7 +454,7 @@ Acad::ErrorStatus CMarquiseGemstone::subMoveGripPointsAt(
 
         case kGripCulet:
         {
-            const double newPavilionDepth = m_pavilionDepth - offset.z;
+            const double newPavilionDepth = m_pavilionDepth - localOffset.z;
             if (newPavilionDepth > 0.1)
             {
                 m_totalDepth += newPavilionDepth - m_pavilionDepth;
@@ -441,19 +464,19 @@ Acad::ErrorStatus CMarquiseGemstone::subMoveGripPointsAt(
         }
 
         case kGripTableLengthNeg:
-            setTablePercentClamped(m_tablePercent - offset.x / (m_length * TABLE_TIP_FACTOR) * 200.0);
+            setTablePercentClamped(m_tablePercent - localOffset.x / (m_length * TABLE_TIP_FACTOR) * 200.0);
             break;
 
         case kGripTableLengthPos:
-            setTablePercentClamped(m_tablePercent + offset.x / (m_length * TABLE_TIP_FACTOR) * 200.0);
+            setTablePercentClamped(m_tablePercent + localOffset.x / (m_length * TABLE_TIP_FACTOR) * 200.0);
             break;
 
         case kGripTableWidthNeg:
-            setTablePercentClamped(m_tablePercent - offset.y / m_width * 200.0);
+            setTablePercentClamped(m_tablePercent - localOffset.y / m_width * 200.0);
             break;
 
         case kGripTableWidthPos:
-            setTablePercentClamped(m_tablePercent + offset.y / m_width * 200.0);
+            setTablePercentClamped(m_tablePercent + localOffset.y / m_width * 200.0);
             break;
 
         default:
@@ -463,13 +486,6 @@ Acad::ErrorStatus CMarquiseGemstone::subMoveGripPointsAt(
 
     return Acad::eOk;
 }
-
-//Acad::ErrorStatus CMarquiseGemstone::subTransformBy(const AcGeMatrix3d& xform)
-//{
-//    assertWriteEnabled();
-//    m_center.transformBy(xform);
-//    return Acad::eOk;
-//}
 
 Acad::ErrorStatus CMarquiseGemstone::subGetGeomExtents(AcDbExtents& extents) const
 {

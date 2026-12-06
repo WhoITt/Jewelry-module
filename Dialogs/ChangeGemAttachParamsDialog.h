@@ -29,10 +29,7 @@ private:
     void updateControlsFromSelection();
    
     CRingEntity* m_ring = nullptr;
-    //std::vector<GemData>* m_gems; // Локальная копия массива
-    int m_selectedIndex = -1;    // Индекс выбранного камня
-
-    // Виджеты
+    int m_selectedIndex = -1;    
     QListWidget* m_listWidget = nullptr;
     QSlider* m_sliderAngle = nullptr;
     QLabel* m_labelAngle = nullptr;

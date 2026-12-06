@@ -95,35 +95,6 @@ static CJewelryGemstone* createGemstoneByType(
     const AcGePoint3d& center,
     double length,
     double width,
-    double height);
-
-//static void orientAndPlaceGemstone(CJewelryGemstone* pGemstone, const AcGePoint3d& seatCenter, double angleDeg, double gemHeight)
-//{
-//    if (!pGemstone) return;
-//
-//    // 1. Получаем центр камня
-//    AcGePoint3d currentCenter = pGemstone->center();
-//
-//    AcGeMatrix3d baseRot;
-//    baseRot.setToRotation(-M_PI / 2.0, AcGeVector3d::kXAxis, currentCenter); // <--- ПОДБЕРИ ЗНАК
-//    pGemstone->transformBy(baseRot);
-//
-//    // 3. Поворачиваем на угол кольца (вокруг Y)
-//    AcGePoint3d ringCenter(0, 0, 0); // Или m_ring->center(), если он доступен
-//    AcGeMatrix3d angleRot;
-//    angleRot.setToRotation(angleDeg * M_PI / 180.0, AcGeVector3d::kYAxis, ringCenter);
-//    pGemstone->transformBy(angleRot);
-//
-//    // 4. Перемещаем в нужную точку
-//    AcGePoint3d newCenter = pGemstone->center();
-//    pGemstone->transformBy(AcGeMatrix3d::translation(seatCenter - newCenter));
-//}
-
-static CJewelryGemstone* createGemstoneByType(
-    const QString& gemType,
-    const AcGePoint3d& center,
-    double length,
-    double width,
     double height)
 {
     CJewelryGemstone* pGemstone = nullptr;
@@ -141,6 +112,8 @@ static CJewelryGemstone* createGemstoneByType(
         return nullptr;
 
     pGemstone->setDimensions(length, width, height);
+    //из за этого в дальнейшем некорректная трансформация камня при креплении
+     //pGemstone->setPosition(center);
     pGemstone->setColor(pGemstone->defaultColor());
     return pGemstone;
 }
@@ -155,25 +128,6 @@ static void applyRingDialogColor(CRingEntity* pRing, const RingSelectorDialogQt&
     ringColor.setRGB(qRingColor.red(), qRingColor.green(), qRingColor.blue());
     pRing->setColor(ringColor);
 }
-
-//static void updateRingStoneData(
-//    CRingEntity* pRing,
-//    const RingSelectorDialogQt& dialog,
-//    const CJewelryGemstone* pStone,
-//    const AcDbObjectId& stoneId, 
-//    double angleDeg)
-//{
-//    if (pRing == nullptr || pStone == nullptr)
-//        return;
-//    for (int i = 0; i < pRing->gems.size(); ++i)
-//    {
-//        pRing->setStoneSeatRadius(dialog.recommendedSeatRadius(i),i);
-//        pRing->setStoneDimensions(dialog.gemLength(i), dialog.gemWidth(i), dialog.gemHeight(i),i);
-//        pRing->setStoneShapeType(pStone->outlineShape(),i);
-//
-//    }
-//   
-//}
 
 static void printGemstoneSummary(
     const wchar_t* title,
@@ -527,12 +481,12 @@ void cmdAttachStoneToRing()
     dialog.setRing(*pRing);
     dialog.setGemToAttach(newGem);
     dialog.setgemtoedit(*pGemstone);
+
     if (dialog.exec() == QDialog::Accepted)
     {
         if (pRing->gems.empty()) return;
     }
 
-    //pRing->recordGraphicsModified();
     pGemstone->close();
     pRing->close();
 }
@@ -869,16 +823,11 @@ void cmdMoveGemOnRing()
         pRing->close();
         return;
     }
-
-    // 3. Открываем диалог и передаем ему ВЕСЬ МАССИВ
     ChangeGemAttachParamsDialog dialog;
     dialog.setGemArray(pRing->gems);
 
     if (dialog.exec() == QDialog::Accepted)
     {
-        // 5. Обязательно пересчитываем позиции камней и перерисовываем
-        // (если у тебя есть метод updateAllStones)
-        // pRing->updateAllStones(); 
         pRing->recordGraphicsModified();
     }
 

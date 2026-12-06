@@ -121,6 +121,7 @@ public:
 protected:
     static Adesk::UInt32 kCurrentVersionNumber;
 
+    AcGeMatrix3d m_xform;
     AcGePoint3d m_center;
 
     AcGePoint3dArray m_vertices;

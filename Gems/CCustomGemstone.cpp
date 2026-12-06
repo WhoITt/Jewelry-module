@@ -290,6 +290,22 @@ void CCustomGemstone::buildGemGeometry(
 
     buildCrown(vertices, normals, faceList, girdleRadius, girdleZ);
     buildPavilion(vertices, normals, faceList, girdleRadius, girdleZ);
+
+    AcGeMatrix3d align;
+    align.setToRotation(-90.0 * M_PI / 180.0, AcGeVector3d::kYAxis, AcGePoint3d::kOrigin);
+    for (int i = 0; i < vertices.length(); ++i)
+        vertices[i].transformBy(align);
+    for (int i = 0; i < normals.length(); ++i)
+        normals[i].transformBy(align);
+}
+
+AcGePoint3d CCustomGemstone::getPointOnCircleLocal(
+    double radius, int i, int n, double z) const
+{
+    double angle = (2.0 * PI_VALUE * i) / n;
+    return AcGePoint3d(radius * std::cos(angle),
+        radius * std::sin(angle),
+        z);
 }
 
 void CCustomGemstone::buildCrown(
@@ -306,18 +322,17 @@ void CCustomGemstone::buildCrown(
     const int tableStart = vertices.length();
     for (int i = 0; i < 8; ++i)
     {
-        vertices.append(getPointOnCircle(tableR, i, 8, tableZ));
+        vertices.append(getPointOnCircleLocal(tableR, i, 8, tableZ));
         normals.append(AcGeVector3d(0, 0, 1));
     }
 
     const int girdleMainStart = vertices.length();
     for (int i = 0; i < 8; ++i)
     {
-        AcGePoint3d pt = getPointOnCircle(girdleRadius, i, 8, girdleZ);
+        AcGePoint3d pt = getPointOnCircleLocal(girdleRadius, i, 8, girdleZ);
         vertices.append(pt);
 
-        AcGeVector3d dir = pt - m_center;
-        dir.z = 0.0;
+        AcGeVector3d dir(pt.x, pt.y, 0.0); // направление от нуля, не от m_center
         dir.normalize();
         normals.append(dir);
     }
@@ -326,15 +341,13 @@ void CCustomGemstone::buildCrown(
     for (int i = 0; i < 8; ++i)
     {
         double angle = (2.0 * PI_VALUE * i) / 8.0 + PI_VALUE / 8.0;
-        AcGePoint3d pt = m_center + AcGeVector3d(
-            girdleRadius * std::cos(angle),
+        AcGePoint3d pt(girdleRadius * std::cos(angle),
             girdleRadius * std::sin(angle),
-            girdleZ);
+            girdleZ); // m_center больше не участвует
 
         vertices.append(pt);
 
-        AcGeVector3d dir = pt - m_center;
-        dir.z = 0.0;
+        AcGeVector3d dir(pt.x, pt.y, 0.0);
         dir.normalize();
         normals.append(dir);
     }
@@ -389,11 +402,10 @@ void CCustomGemstone::buildPavilion(
     const int girdleMainStart = vertices.length();
     for (int i = 0; i < 8; ++i)
     {
-        AcGePoint3d pt = getPointOnCircle(girdleRadius, i, 8, girdleZ);
+        AcGePoint3d pt = getPointOnCircleLocal(girdleRadius, i, 8, girdleZ);
         vertices.append(pt);
 
-        AcGeVector3d dir = pt - m_center;
-        dir.z = 0.0;
+        AcGeVector3d dir(pt.x, pt.y, 0.0); 
         dir.normalize();
         normals.append(dir);
     }
@@ -402,15 +414,13 @@ void CCustomGemstone::buildPavilion(
     for (int i = 0; i < 8; ++i)
     {
         double angle = (2.0 * PI_VALUE * i) / 8.0 + PI_VALUE / 8.0;
-        AcGePoint3d pt = m_center + AcGeVector3d(
-            girdleRadius * std::cos(angle),
+        AcGePoint3d pt(girdleRadius * std::cos(angle),
             girdleRadius * std::sin(angle),
-            girdleZ);
+            girdleZ); 
 
         vertices.append(pt);
 
-        AcGeVector3d dir = pt - m_center;
-        dir.z = 0.0;
+        AcGeVector3d dir(pt.x, pt.y, 0.0);
         dir.normalize();
         normals.append(dir);
     }
@@ -419,14 +429,14 @@ void CCustomGemstone::buildPavilion(
 
     if (m_culetPercent < 0.001)
     {
-        vertices.append(m_center + AcGeVector3d(0, 0, culetZ));
+        vertices.append(AcGePoint3d(0.0, 0.0, culetZ)); 
         normals.append(AcGeVector3d(0, 0, -1));
     }
     else
     {
         for (int i = 0; i < 8; ++i)
         {
-            vertices.append(getPointOnCircle(culetR, i, 8, culetZ));
+            vertices.append(getPointOnCircleLocal(culetR, i, 8, culetZ));
             normals.append(AcGeVector3d(0, 0, -1));
         }
     }
@@ -499,15 +509,23 @@ Acad::ErrorStatus CCustomGemstone::subGetGripPoints(
     const double tableR = r * m_tablePercent / 100.0;
     const double crownH = m_absoluteCrownHeight;
 
+    auto toWorld = [&](const AcGeVector3d& local) {
+        AcGeVector3d v = local;
+        v.transformBy(m_xform);        
+        return m_center + v;          
+        };
+
     gripPoints.append(m_center);
-    gripPoints.append(m_center + AcGeVector3d(0.0, 0.0, crownH));
-    gripPoints.append(m_center + AcGeVector3d(0.0, 0.0, -m_absolutePavilionDepth));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, 0.0, crownH)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, 0.0, -m_absolutePavilionDepth)));
 
     for (int i = 0; i < 4; ++i)
-        gripPoints.append(m_center + AcGeVector3d(kGripAxisDirs[i][0] * r, kGripAxisDirs[i][1] * r, 0.0));
+        gripPoints.append(toWorld(AcGeVector3d(
+            kGripAxisDirs[i][0] * r, kGripAxisDirs[i][1] * r, 0.0)));
 
     for (int i = 0; i < 4; ++i)
-        gripPoints.append(m_center + AcGeVector3d(kGripAxisDirs[i][0] * tableR, kGripAxisDirs[i][1] * tableR, crownH));
+        gripPoints.append(toWorld(AcGeVector3d(
+            kGripAxisDirs[i][0] * tableR, kGripAxisDirs[i][1] * tableR, crownH)));
 
     return Acad::eOk;
 }
@@ -518,17 +536,26 @@ Acad::ErrorStatus CCustomGemstone::subMoveGripPointsAt(
 {
     assertWriteEnabled();
 
+    AcGeMatrix3d inv = m_xform;
+    if (fabs(inv.det()) < 1e-12) 
+        return Acad::eInvalidInput;
+    inv.invert();
+
+    AcGeVector3d localOffset = offset;
+    localOffset.transformBy(inv);
+
     for (int i = 0; i < indices.length(); ++i)
     {
         const int grip = indices[i];
 
         if (grip == kGripCenter)
         {
-            m_center += offset;
+            m_center += offset; // центр тянем в мировых координатах
         }
         else if (grip == kGripCrownTop)
         {
-            const double newCrownHeight = m_absoluteCrownHeight + offset.z;
+            // теперь локальная ось короны — это локальный Z
+            const double newCrownHeight = m_absoluteCrownHeight + localOffset.z;
             if (newCrownHeight >= 0.05 && newCrownHeight <= 50.0)
             {
                 m_absoluteCrownHeight = newCrownHeight;
@@ -537,7 +564,7 @@ Acad::ErrorStatus CCustomGemstone::subMoveGripPointsAt(
         }
         else if (grip == kGripCulet)
         {
-            const double newPavilionDepth = m_absolutePavilionDepth - offset.z;
+            const double newPavilionDepth = m_absolutePavilionDepth - localOffset.z;
             if (newPavilionDepth >= 0.05 && newPavilionDepth <= 60.0)
             {
                 m_absolutePavilionDepth = newPavilionDepth;
@@ -547,7 +574,8 @@ Acad::ErrorStatus CCustomGemstone::subMoveGripPointsAt(
         else if (grip >= kGripGirdleFirst && grip <= kGripGirdleLast)
         {
             const double newDiameter =
-                2.0 * movedGripRadius(grip - kGripGirdleFirst, m_girdleDiameter / 2.0, offset);
+                2.0 * movedGripRadius(grip - kGripGirdleFirst,
+                    m_girdleDiameter / 2.0, localOffset);
             if (newDiameter >= 0.5 && newDiameter <= 100.0)
                 setGirdleDiameter(newDiameter);
         }
@@ -555,7 +583,8 @@ Acad::ErrorStatus CCustomGemstone::subMoveGripPointsAt(
         {
             const double r = m_girdleDiameter / 2.0;
             const double newTablePercent =
-                movedGripRadius(grip - kGripTableFirst, r * m_tablePercent / 100.0, offset) / r * 100.0;
+                movedGripRadius(grip - kGripTableFirst,
+                    r * m_tablePercent / 100.0, localOffset) / r * 100.0;
             if (newTablePercent >= 10.0 && newTablePercent <= 90.0)
                 m_tablePercent = newTablePercent;
         }

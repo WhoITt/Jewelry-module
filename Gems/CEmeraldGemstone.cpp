@@ -222,28 +222,29 @@ void CEmeraldGemstone::createEmeraldProfile(
     const double halfLength = length / 2.0;
     const double cornerSize = halfWidth * (m_cornerCutPercent / 100.0);
 
-    points.append(AcGePoint3d(m_center.x + halfLength - cornerSize, m_center.y + halfWidth, z));
-    points.append(AcGePoint3d(m_center.x + halfLength, m_center.y + halfWidth - cornerSize, z));
-    points.append(AcGePoint3d(m_center.x + halfLength, m_center.y - halfWidth + cornerSize, z));
-    points.append(AcGePoint3d(m_center.x + halfLength - cornerSize, m_center.y - halfWidth, z));
-    points.append(AcGePoint3d(m_center.x - halfLength + cornerSize, m_center.y - halfWidth, z));
-    points.append(AcGePoint3d(m_center.x - halfLength, m_center.y - halfWidth + cornerSize, z));
-    points.append(AcGePoint3d(m_center.x - halfLength, m_center.y + halfWidth - cornerSize, z));
-    points.append(AcGePoint3d(m_center.x - halfLength + cornerSize, m_center.y + halfWidth, z));
+    // m_center больше не прибавляется — профиль строится вокруг нуля
+    points.append(AcGePoint3d(halfLength - cornerSize, halfWidth, z));
+    points.append(AcGePoint3d(halfLength, halfWidth - cornerSize, z));
+    points.append(AcGePoint3d(halfLength, -halfWidth + cornerSize, z));
+    points.append(AcGePoint3d(halfLength - cornerSize, -halfWidth, z));
+    points.append(AcGePoint3d(-halfLength + cornerSize, -halfWidth, z));
+    points.append(AcGePoint3d(-halfLength, -halfWidth + cornerSize, z));
+    points.append(AcGePoint3d(-halfLength, halfWidth - cornerSize, z));
+    points.append(AcGePoint3d(-halfLength + cornerSize, halfWidth, z));
 }
 
 void CEmeraldGemstone::createTableProfile(AcGePoint3dArray& points) const
 {
     const double tableWidth = m_width * (m_tablePercent / 100.0);
     const double tableLength = m_length * (m_tablePercent / 100.0);
-    const double tableZ = m_center.z + m_crownHeight;
+    const double tableZ = m_crownHeight; // было m_center.z + m_crownHeight
 
     createEmeraldProfile(points, tableWidth, tableLength, tableZ);
 }
 
 void CEmeraldGemstone::createGirdleProfile(AcGePoint3dArray& points) const
 {
-    createEmeraldProfile(points, m_width, m_length, m_center.z);
+    createEmeraldProfile(points, m_width, m_length, 0.0); // было m_center.z
 }
 
 void CEmeraldGemstone::buildGemGeometry(
@@ -257,8 +258,8 @@ void CEmeraldGemstone::buildGemGeometry(
     normals.setLogicalLength(0);
     faceList.setLogicalLength(0);
 
-    const double girdleZ = m_center.z;
-    const double culetZ = m_center.z - m_pavilionDepth;
+    const double girdleZ = 0.0;                    // было m_center.z
+    const double culetZ = -m_pavilionDepth;        // было m_center.z - m_pavilionDepth
 
     AcGePoint3dArray tablePoints;
     createTableProfile(tablePoints);
@@ -278,8 +279,7 @@ void CEmeraldGemstone::buildGemGeometry(
     {
         vertices.append(girdlePoints[i]);
 
-        AcGeVector3d normal = girdlePoints[i] - m_center;
-        normal.z = 0.0;
+        AcGeVector3d normal(girdlePoints[i].x, girdlePoints[i].y, 0.0); // от нуля, не от m_center
         normal.normalize();
         normals.append(normal);
     }
@@ -325,6 +325,14 @@ void CEmeraldGemstone::buildGemGeometry(
     faceList.append(8);
     for (int i = 0; i < 8; ++i)
         faceList.append(culetStart + i);
+
+    // Тот же доворот ориентации, что у круглого камня
+    AcGeMatrix3d align;
+    align.setToRotation(-90.0 * M_PI / 180.0, AcGeVector3d::kYAxis, AcGePoint3d::kOrigin);
+    for (int i = 0; i < vertices.length(); ++i)
+        vertices[i].transformBy(align);
+    for (int i = 0; i < normals.length(); ++i)
+        normals[i].transformBy(align);
 }
 
 Acad::ErrorStatus CEmeraldGemstone::subGetGripPoints(
@@ -338,17 +346,24 @@ Acad::ErrorStatus CEmeraldGemstone::subGetGripPoints(
     const double halfWidth = m_width / 2.0;
     const double tableScale = m_tablePercent / 100.0;
 
+    // локальное смещение -> мировая точка
+    auto toWorld = [&](const AcGeVector3d& local) {
+        AcGeVector3d v = local;
+        v.transformBy(m_xform);   // повернёт линейной частью матрицы
+        return m_center + v;
+        };
+
     gripPoints.append(m_center);
-    gripPoints.append(m_center + AcGeVector3d(halfLength, 0.0, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(0.0, halfWidth, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(0.0, 0.0, m_crownHeight));
-    gripPoints.append(m_center + AcGeVector3d(0.0, 0.0, -m_pavilionDepth));
-    gripPoints.append(m_center + AcGeVector3d(-halfLength, 0.0, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(0.0, -halfWidth, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(-halfLength * tableScale, 0.0, m_crownHeight));
-    gripPoints.append(m_center + AcGeVector3d(halfLength * tableScale, 0.0, m_crownHeight));
-    gripPoints.append(m_center + AcGeVector3d(0.0, -halfWidth * tableScale, m_crownHeight));
-    gripPoints.append(m_center + AcGeVector3d(0.0, halfWidth * tableScale, m_crownHeight));
+    gripPoints.append(toWorld(AcGeVector3d(halfLength, 0.0, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, halfWidth, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, 0.0, m_crownHeight)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, 0.0, -m_pavilionDepth)));
+    gripPoints.append(toWorld(AcGeVector3d(-halfLength, 0.0, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, -halfWidth, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(-halfLength * tableScale, 0.0, m_crownHeight)));
+    gripPoints.append(toWorld(AcGeVector3d(halfLength * tableScale, 0.0, m_crownHeight)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, -halfWidth * tableScale, m_crownHeight)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, halfWidth * tableScale, m_crownHeight)));
 
     return Acad::eOk;
 }
@@ -359,18 +374,28 @@ Acad::ErrorStatus CEmeraldGemstone::subMoveGripPointsAt(
 {
     assertWriteEnabled();
 
+    // мировой сдвиг -> локальный
+    AcGeMatrix3d inv = m_xform;
+    if (fabs(inv.det()) < 1e-12)
+        return Acad::eInvalidInput;
+    inv.invert();
+
+    AcGeVector3d localOffset = offset;
+    localOffset.transformBy(inv);
+
     for (int i = 0; i < indices.length(); ++i)
     {
         switch (indices[i])
         {
         case kGripCenter:
-            m_center += offset;
+            m_center += offset; // центр — в мировых координатах
             break;
 
         case kGripLengthPos:
         case kGripLengthNeg:
         {
-            const double newLength = m_length + (indices[i] == kGripLengthPos ? 2.0 : -2.0) * offset.x;
+            const double newLength =
+                m_length + (indices[i] == kGripLengthPos ? 2.0 : -2.0) * localOffset.x;
             if (newLength > 1.0)
                 m_length = newLength;
             break;
@@ -379,7 +404,8 @@ Acad::ErrorStatus CEmeraldGemstone::subMoveGripPointsAt(
         case kGripWidthPos:
         case kGripWidthNeg:
         {
-            const double newWidth = m_width + (indices[i] == kGripWidthPos ? 2.0 : -2.0) * offset.y;
+            const double newWidth =
+                m_width + (indices[i] == kGripWidthPos ? 2.0 : -2.0) * localOffset.y;
             if (newWidth > 0.5)
                 m_width = newWidth;
             break;
@@ -387,7 +413,7 @@ Acad::ErrorStatus CEmeraldGemstone::subMoveGripPointsAt(
 
         case kGripCrownTop:
         {
-            const double newCrownHeight = m_crownHeight + offset.z;
+            const double newCrownHeight = m_crownHeight + localOffset.z;
             if (newCrownHeight > 0.1)
             {
                 m_totalDepth += newCrownHeight - m_crownHeight;
@@ -398,7 +424,7 @@ Acad::ErrorStatus CEmeraldGemstone::subMoveGripPointsAt(
 
         case kGripCulet:
         {
-            const double newPavilionDepth = m_pavilionDepth - offset.z;
+            const double newPavilionDepth = m_pavilionDepth - localOffset.z;
             if (newPavilionDepth > 0.1)
             {
                 m_totalDepth += newPavilionDepth - m_pavilionDepth;
@@ -408,19 +434,19 @@ Acad::ErrorStatus CEmeraldGemstone::subMoveGripPointsAt(
         }
 
         case kGripTableLengthNeg:
-            setTablePercentClamped(m_tablePercent - offset.x / m_length * 200.0);
+            setTablePercentClamped(m_tablePercent - localOffset.x / m_length * 200.0);
             break;
 
         case kGripTableLengthPos:
-            setTablePercentClamped(m_tablePercent + offset.x / m_length * 200.0);
+            setTablePercentClamped(m_tablePercent + localOffset.x / m_length * 200.0);
             break;
 
         case kGripTableWidthNeg:
-            setTablePercentClamped(m_tablePercent - offset.y / m_width * 200.0);
+            setTablePercentClamped(m_tablePercent - localOffset.y / m_width * 200.0);
             break;
 
         case kGripTableWidthPos:
-            setTablePercentClamped(m_tablePercent + offset.y / m_width * 200.0);
+            setTablePercentClamped(m_tablePercent + localOffset.y / m_width * 200.0);
             break;
 
         default:
@@ -430,13 +456,6 @@ Acad::ErrorStatus CEmeraldGemstone::subMoveGripPointsAt(
 
     return Acad::eOk;
 }
-//
-//Acad::ErrorStatus CEmeraldGemstone::subTransformBy(const AcGeMatrix3d& xform)
-//{
-//    assertWriteEnabled();
-//    m_center.transformBy(xform);
-//    return Acad::eOk;
-//}
 
 Acad::ErrorStatus CEmeraldGemstone::subGetGeomExtents(AcDbExtents& extents) const
 {

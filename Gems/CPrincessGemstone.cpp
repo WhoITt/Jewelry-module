@@ -196,6 +196,13 @@ void CPrincessGemstone::buildGemGeometry(
 
     buildCrown(vertices, normals, faceList, halfSide, rundistZ);
     buildPavilion(vertices, normals, faceList, halfSide, rundistZ);
+
+    AcGeMatrix3d align;
+    align.setToRotation(-90.0 * M_PI / 180.0, AcGeVector3d::kYAxis, AcGePoint3d::kOrigin);
+    for (int i = 0; i < vertices.length(); ++i)
+        vertices[i].transformBy(align);
+    for (int i = 0; i < normals.length(); ++i)
+        normals[i].transformBy(align);
 }
 
 void CPrincessGemstone::buildCrown(
@@ -210,27 +217,28 @@ void CPrincessGemstone::buildCrown(
     const double tableZ = rundistZ + crownH;
 
     const int tableStart = vertices.length();
-    vertices.append(m_center + AcGeVector3d(-tableSize, -tableSize, tableZ));
-    vertices.append(m_center + AcGeVector3d(tableSize, -tableSize, tableZ));
-    vertices.append(m_center + AcGeVector3d(tableSize, tableSize, tableZ));
-    vertices.append(m_center + AcGeVector3d(-tableSize, tableSize, tableZ));
+    vertices.append(AcGePoint3d(-tableSize, -tableSize, tableZ));
+    vertices.append(AcGePoint3d(tableSize, -tableSize, tableZ));
+    vertices.append(AcGePoint3d(tableSize, tableSize, tableZ));
+    vertices.append(AcGePoint3d(-tableSize, tableSize, tableZ));
 
     for (int i = 0; i < 4; ++i)
         normals.append(AcGeVector3d(0, 0, 1));
 
     const int rundistStart = vertices.length();
-    vertices.append(m_center + AcGeVector3d(-halfSide, -halfSide, rundistZ));
-    vertices.append(m_center + AcGeVector3d(halfSide, -halfSide, rundistZ));
-    vertices.append(m_center + AcGeVector3d(halfSide, halfSide, rundistZ));
-    vertices.append(m_center + AcGeVector3d(-halfSide, halfSide, rundistZ));
+    vertices.append(AcGePoint3d(-halfSide, -halfSide, rundistZ));
+    vertices.append(AcGePoint3d(halfSide, -halfSide, rundistZ));
+    vertices.append(AcGePoint3d(halfSide, halfSide, rundistZ));
+    vertices.append(AcGePoint3d(-halfSide, halfSide, rundistZ));
 
     for (int i = 0; i < 4; ++i)
     {
-        AcGeVector3d normal = vertices[rundistStart + i] - m_center;
-        normal.z = 0.0;
+        AcGeVector3d normal(vertices[rundistStart + i].x,
+            vertices[rundistStart + i].y, 0.0); // от нуля, не от m_center
         normal.normalize();
         normals.append(normal);
     }
+
 
     faceList.append(4);
     for (int i = 0; i < 4; ++i)
@@ -274,21 +282,21 @@ void CPrincessGemstone::buildPavilion(
     const double culetZ = rundistZ - pavilionH;
 
     const int rundistStart = vertices.length();
-    vertices.append(m_center + AcGeVector3d(-halfSide, -halfSide, rundistZ));
-    vertices.append(m_center + AcGeVector3d(halfSide, -halfSide, rundistZ));
-    vertices.append(m_center + AcGeVector3d(halfSide, halfSide, rundistZ));
-    vertices.append(m_center + AcGeVector3d(-halfSide, halfSide, rundistZ));
+    vertices.append(AcGePoint3d(-halfSide, -halfSide, rundistZ));
+    vertices.append(AcGePoint3d(halfSide, -halfSide, rundistZ));
+    vertices.append(AcGePoint3d(halfSide, halfSide, rundistZ));
+    vertices.append(AcGePoint3d(-halfSide, halfSide, rundistZ));
 
     for (int i = 0; i < 4; ++i)
     {
-        AcGeVector3d normal = vertices[rundistStart + i] - m_center;
-        normal.z = 0.0;
+        AcGeVector3d normal(vertices[rundistStart + i].x,
+            vertices[rundistStart + i].y, 0.0);
         normal.normalize();
         normals.append(normal);
     }
 
     const int culetStart = vertices.length();
-    vertices.append(m_center + AcGeVector3d(0, 0, culetZ));
+    vertices.append(AcGePoint3d(0.0, 0.0, culetZ)); // было m_center + (0, 0, culetZ)
     normals.append(AcGeVector3d(0, 0, -1));
 
     for (int i = 0; i < 4; ++i)
@@ -311,12 +319,19 @@ Acad::ErrorStatus CPrincessGemstone::subGetGripPoints(
 
     const double halfSide = m_squareSide / 2.0;
 
+    auto toWorld = [&](const AcGeVector3d& local) {
+        AcGeVector3d v = local;
+        v.transformBy(m_xform);
+        return m_center + v;
+        };
+
     gripPoints.append(m_center);
-    gripPoints.append(m_center + AcGeVector3d(0.0, 0.0, m_squareSide * m_crownHeight / 100.0));
-    gripPoints.append(m_center + AcGeVector3d(0.0, 0.0, -m_squareSide * m_pavilionDepth / 100.0));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, 0.0, m_squareSide * m_crownHeight / 100.0)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, 0.0, -m_squareSide * m_pavilionDepth / 100.0)));
 
     for (int i = 0; i < 4; ++i)
-        gripPoints.append(m_center + AcGeVector3d(kCornerDirs[i][0] * halfSide, kCornerDirs[i][1] * halfSide, 0.0));
+        gripPoints.append(toWorld(AcGeVector3d(
+            kCornerDirs[i][0] * halfSide, kCornerDirs[i][1] * halfSide, 0.0)));
 
     return Acad::eOk;
 }
@@ -327,30 +342,40 @@ Acad::ErrorStatus CPrincessGemstone::subMoveGripPointsAt(
 {
     assertWriteEnabled();
 
+    AcGeMatrix3d inv = m_xform;
+    if (fabs(inv.det()) < 1e-12)
+        return Acad::eInvalidInput;
+    inv.invert();
+
+    AcGeVector3d localOffset = offset;
+    localOffset.transformBy(inv);
+
     for (int i = 0; i < indices.length(); ++i)
     {
         const int grip = indices[i];
 
         if (grip == kGripCenter)
         {
-            m_center += offset;
+            m_center += offset; // центр — в мировых координатах
         }
         else if (grip == kGripCrownTop)
         {
-            const double newCrownHeight = m_squareSide * m_crownHeight / 100.0 + offset.z;
+            const double newCrownHeight =
+                m_squareSide * m_crownHeight / 100.0 + localOffset.z;
             if (newCrownHeight > 0.0)
                 m_crownHeight = (newCrownHeight / m_squareSide) * 100.0;
         }
         else if (grip == kGripCulet)
         {
-            const double newPavilionDepth = m_squareSide * m_pavilionDepth / 100.0 - offset.z;
+            const double newPavilionDepth =
+                m_squareSide * m_pavilionDepth / 100.0 - localOffset.z;
             if (newPavilionDepth > 0.0)
                 m_pavilionDepth = (newPavilionDepth / m_squareSide) * 100.0;
         }
         else if (grip >= kGripCornerFirst && grip <= kGripCornerLast)
         {
             const double* dir = kCornerDirs[grip - kGripCornerFirst];
-            const double newSide = m_squareSide + dir[0] * offset.x + dir[1] * offset.y;
+            const double newSide = m_squareSide + dir[0] * localOffset.x + dir[1] * localOffset.y;
             if (newSide > 0.1)
                 m_squareSide = newSide;
         }

@@ -664,112 +664,10 @@ void RingSelectorDialogQt::setThickness(double value)
     updatePreview();
 }
 
-//void RingSelectorDialogQt::setHasStone(bool value)
-//{
-//    //m_checkStone->setChecked(value);
-//    updateGemControls();
-//    updateStoneLimits();
-//    updatePreview();
-//}
-
-//void RingSelectorDialogQt::setGemType(const QString& value)
-//{
-//    const int index = m_comboGemType->findData(value);
-//    if (index >= 0)
-//        m_comboGemType->setCurrentIndex(index);
-//    m_currentStoneSizeIndex = 0;
-//    //applyStoneEntryAt(0);
-//    updateStoneLimits();
-//    updatePreview();
-//}
-
-//void RingSelectorDialogQt::setGemDimensions(double length, double width, double height)
-//{
-//    const QVector<GemSizeEntry>& entries = GemSizeCatalog::entriesForGemType(gemType());
-//    if (!entries.isEmpty())
-//    {
-//        int bestIndex = 0;
-//        double bestScore = 1.0e18;
-//        for (int i = 0; i < entries.size(); ++i)
-//        {
-//            const GemSizeEntry& e = entries[i];
-//            const double score = std::abs(e.length - length) + std::abs(e.width - width) + std::abs(e.height - height);
-//            if (score < bestScore)
-//            {
-//                bestScore = score;
-//                bestIndex = i;
-//            }
-//        }
-//        m_currentStoneSizeIndex = bestIndex;
-//        //applyStoneEntryAt(bestIndex);
-//    }
-//    updateStoneLimits();
-//    updatePreview();
-//}
-
-//void RingSelectorDialogQt::setSettingType(SettingType value)
-//{
-//    const int index = m_comboSetting->findData(value);
-//    if (index >= 0)
-//        m_comboSetting->setCurrentIndex(index);
-//    updateGemControls();
-//    updateStoneLimits();
-//    updatePreview();
-//}
-//void RingSelectorDialogQt::setProngCount(int value)
-//{
-//    m_spinProngCount->setValue(value);
-//    updatePreview();
-//}
-//void RingSelectorDialogQt::setGemTypeEnabled(bool enabled)
-//{
-//    m_gemTypeEditable = enabled;
-//    updateGemControls();
-//}
-
 void RingSelectorDialogQt::setSelectedColor(const QColor& color, const QString& name)
 {
     selectPaletteColor(color, name, false);
 }
-
-//void RingSelectorDialogQt::openStoneSizeList()
-//{
-//    const QVector<GemSizeEntry>& entries = GemSizeCatalog::entriesForGemType(gemType());
-//    StoneSizeListDialog dialog(gemType(), entries, m_currentStoneSizeIndex, this);
-//    if (dialog.exec() == QDialog::Accepted && dialog.selectedIndex() >= 0)
-//    {
-//        m_currentStoneSizeIndex = dialog.selectedIndex();
-//        m_sliderStoneSize->setValue(m_currentStoneSizeIndex);
-//        applyStoneEntryAt(m_currentStoneSizeIndex);
-//    }
-//}
-
-//void RingSelectorDialogQt::applyStoneEntryAt(int index)
-//{
-//    const QVector<GemSizeEntry>& entries = GemSizeCatalog::entriesForGemType(gemType());
-//    if (entries.isEmpty())
-//        return;
-//
-//    if (index < 0)
-//        index = 0;
-//    if (index >= entries.size())
-//        index = entries.size() - 1;
-//
-//    m_currentStoneSizeIndex = index;
-//    const GemSizeEntry& entry = entries[index];
-//    m_spinGemCarat->setValue(entry.carat);
-//    m_spinGemLength->setValue(entry.length);
-//    m_spinGemWidth->setValue(entry.width);
-//    m_spinGemHeight->setValue(entry.height);
-//    applyPreviewPixmap(
-//        m_labelGemTopView,
-//        GemSizeCatalog::createGemTopViewPreview(gemType(), QSize(132, 108)));
-//    applyPreviewPixmap(
-//        m_labelGemSideView,
-//        GemSizeCatalog::createGemSideViewPreview(gemType(), QSize(132, 108)));
-//    updateStoneLimits();
-//    updatePreview();
-//}
 
 void RingSelectorDialogQt::updateProfilePreview()
 {
@@ -828,14 +726,6 @@ void RingSelectorDialogQt::selectPaletteColor(const QColor& color, const QString
     updatePreview();
     m_isUpdating = false;
 }
-
-//void RingSelectorDialogQt::updatePreviewVisibility()
-//{
-//    const bool stoneVisible = hasStone();
-//   /* m_labelGemPreviewTitle->setVisible(stoneVisible);
-//    m_labelGemTopView->setVisible(stoneVisible);
-//    m_labelGemSideView->setVisible(stoneVisible);*/
-//}
 
 double RingSelectorDialogQt::recommendedSeatRadius(int index) const
 {

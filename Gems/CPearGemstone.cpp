@@ -241,7 +241,7 @@ void CPearGemstone::createPearProfile(AcGePoint3dArray& points) const
                 (-keyPoints[i0].y + 3.0 * keyPoints[i1].y - 3.0 * keyPoints[i2].y + keyPoints[i3].y) * t3
                 );
 
-            points.append(AcGePoint3d(m_center.x + x, m_center.y + y, m_center.z));
+            points.append(AcGePoint3d(x, y, 0.0)); // без m_center, z фиксирован на нуле
         }
     }
 }
@@ -263,8 +263,8 @@ void CPearGemstone::buildGemGeometry(
     const int numMainFacets = 8;
     const int numGirdlePoints = girdlePoints.length();
 
-    const double tableZ = m_center.z + m_crownHeight;
-    const double culetZ = m_center.z - m_pavilionDepth;
+    const double tableZ = m_crownHeight;     // было m_center.z + m_crownHeight
+    const double culetZ = -m_pavilionDepth;  // было m_center.z - m_pavilionDepth
 
     const int tableStart = vertices.length();
     for (int i = 0; i < numMainFacets; ++i)
@@ -272,12 +272,10 @@ void CPearGemstone::buildGemGeometry(
         int girdleIdx = (numGirdlePoints * i) / numMainFacets;
         AcGePoint3d gPt = girdlePoints[girdleIdx];
 
-        AcGeVector3d dir = gPt - m_center;
-        dir.z = 0.0;
+        AcGeVector3d dir(gPt.x, gPt.y, 0.0); // локальный радиус — это и есть точка профиля
 
         double scale = m_tablePercent / 100.0;
-        AcGePoint3d tablePt = m_center + dir * scale;
-        tablePt.z = tableZ;
+        AcGePoint3d tablePt(gPt.x * scale, gPt.y * scale, tableZ);
 
         vertices.append(tablePt);
         normals.append(AcGeVector3d(0, 0, 1));
@@ -288,8 +286,7 @@ void CPearGemstone::buildGemGeometry(
     {
         vertices.append(girdlePoints[i]);
 
-        AcGeVector3d normal = girdlePoints[i] - m_center;
-        normal.z = 0.0;
+        AcGeVector3d normal(girdlePoints[i].x, girdlePoints[i].y, 0.0); // от нуля
         normal.normalize();
         normals.append(normal);
     }
@@ -338,7 +335,7 @@ void CPearGemstone::buildGemGeometry(
     }
 
     const int culetIndex = vertices.length();
-    vertices.append(AcGePoint3d(m_center.x, m_center.y, culetZ));
+    vertices.append(AcGePoint3d(0.0, 0.0, culetZ)); // было m_center.x, m_center.y
     normals.append(AcGeVector3d(0, 0, -1));
 
     for (int i = 0; i < numGirdlePoints; ++i)
@@ -350,6 +347,13 @@ void CPearGemstone::buildGemGeometry(
         faceList.append(culetIndex);
         faceList.append(girdleStart + next);
     }
+
+    AcGeMatrix3d align;
+    align.setToRotation(-90.0 * M_PI / 180.0, AcGeVector3d::kYAxis, AcGePoint3d::kOrigin);
+    for (int i = 0; i < vertices.length(); ++i)
+        vertices[i].transformBy(align);
+    for (int i = 0; i < normals.length(); ++i)
+        normals[i].transformBy(align);
 }
 
 Acad::ErrorStatus CPearGemstone::subGetGripPoints(
@@ -362,13 +366,19 @@ Acad::ErrorStatus CPearGemstone::subGetGripPoints(
     const double halfWidth = m_width / 2.0;
     const double widestX = m_length * WIDEST_OFFSET;
 
+    auto toWorld = [&](const AcGeVector3d& local) {
+        AcGeVector3d v = local;
+        v.transformBy(m_xform);
+        return m_center + v;
+        };
+
     gripPoints.append(m_center);
-    gripPoints.append(m_center + AcGeVector3d(m_length * TIP_OFFSET, 0.0, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(widestX, halfWidth, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(0.0, 0.0, m_crownHeight));
-    gripPoints.append(m_center + AcGeVector3d(0.0, 0.0, -m_pavilionDepth));
-    gripPoints.append(m_center + AcGeVector3d(m_length * ROUND_END_OFFSET, 0.0, 0.0));
-    gripPoints.append(m_center + AcGeVector3d(widestX, -halfWidth, 0.0));
+    gripPoints.append(toWorld(AcGeVector3d(m_length * TIP_OFFSET, 0.0, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(widestX, halfWidth, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, 0.0, m_crownHeight)));
+    gripPoints.append(toWorld(AcGeVector3d(0.0, 0.0, -m_pavilionDepth)));
+    gripPoints.append(toWorld(AcGeVector3d(m_length * ROUND_END_OFFSET, 0.0, 0.0)));
+    gripPoints.append(toWorld(AcGeVector3d(widestX, -halfWidth, 0.0)));
 
     return Acad::eOk;
 }
@@ -379,12 +389,20 @@ Acad::ErrorStatus CPearGemstone::subMoveGripPointsAt(
 {
     assertWriteEnabled();
 
+    AcGeMatrix3d inv = m_xform;
+    if (fabs(inv.det()) < 1e-12)
+        return Acad::eInvalidInput;
+    inv.invert();
+
+    AcGeVector3d localOffset = offset;
+    localOffset.transformBy(inv);
+
     for (int i = 0; i < indices.length(); ++i)
     {
         switch (indices[i])
         {
         case kGripCenter:
-            m_center += offset;
+            m_center += offset; // центр — в мировых координатах
             break;
 
         case kGripTip:
@@ -394,7 +412,7 @@ Acad::ErrorStatus CPearGemstone::subMoveGripPointsAt(
             if (indices[i] == kGripRoundEnd)
                 fraction = ROUND_END_OFFSET;
 
-            const double newLength = m_length + offset.x / fraction;
+            const double newLength = m_length + localOffset.x / fraction;
             if (newLength > 1.0 && newLength < 50.0)
                 m_length = newLength;
             break;
@@ -403,7 +421,8 @@ Acad::ErrorStatus CPearGemstone::subMoveGripPointsAt(
         case kGripWidthPos:
         case kGripWidthNeg:
         {
-            const double newWidth = m_width + (indices[i] == kGripWidthPos ? 2.0 : -2.0) * offset.y;
+            const double newWidth =
+                m_width + (indices[i] == kGripWidthPos ? 2.0 : -2.0) * localOffset.y;
             if (newWidth > 0.5 && newWidth < 30.0)
                 m_width = newWidth;
             break;
@@ -411,7 +430,7 @@ Acad::ErrorStatus CPearGemstone::subMoveGripPointsAt(
 
         case kGripCrownTop:
         {
-            const double newCrownHeight = m_crownHeight + offset.z;
+            const double newCrownHeight = m_crownHeight + localOffset.z;
             if (newCrownHeight > 0.1 && newCrownHeight < 10.0)
             {
                 m_totalDepth += newCrownHeight - m_crownHeight;
@@ -422,7 +441,7 @@ Acad::ErrorStatus CPearGemstone::subMoveGripPointsAt(
 
         case kGripCulet:
         {
-            const double newPavilionDepth = m_pavilionDepth - offset.z;
+            const double newPavilionDepth = m_pavilionDepth - localOffset.z;
             if (newPavilionDepth > 0.1 && newPavilionDepth < 20.0)
             {
                 m_totalDepth += newPavilionDepth - m_pavilionDepth;
@@ -438,13 +457,6 @@ Acad::ErrorStatus CPearGemstone::subMoveGripPointsAt(
 
     return Acad::eOk;
 }
-
-//Acad::ErrorStatus CPearGemstone::subTransformBy(const AcGeMatrix3d& xform)
-//{
-//    assertWriteEnabled();
-//    m_center.transformBy(xform);
-//    return Acad::eOk;
-//}
 
 Acad::ErrorStatus CPearGemstone::subGetGeomExtents(AcDbExtents& extents) const
 {

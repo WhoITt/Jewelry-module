@@ -95,15 +95,6 @@ Acad::ErrorStatus CRingEntity::AddGem(GemData gem)
     return Acad::eOk;
 }
 
-//Acad::ErrorStatus CRingEntity::setUpdatedProfList(std::vector<RingProfileData>newprofs)
-//{
-//    assertWriteEnabled();
-//    ProfOfRing.clear();
-//    ProfOfRing = newprofs;
-//    recordGraphicsModified();
-//    return Acad::eOk;
-//}
-
 const std::vector<RingProfileData>& CRingEntity::getProfList() const
 {
     return ProfOfRing; 
@@ -358,7 +349,7 @@ void CRingEntity::appendQuad(
 void CRingEntity::buildProfileContour(AcGePoint3dArray& profilePoints,int ID) const
 {
     if (ID < 0 || ID >= ProfOfRing.size() || !lib) {
-        profilePoints.setLogicalLength(0); // Возвращаем пустой контур
+        profilePoints.setLogicalLength(0); 
         return;
     }
         lib->ReturnProfileGeometry(ProfOfRing[ID].type, ProfOfRing[ID].widthScale, ProfOfRing[ID].thickScale, profilePoints);
@@ -374,18 +365,16 @@ void CRingEntity::appendProngCylinder(
     const int startIndex = vertices.length();
     const double shoulderZ = baseCenter.z + gems[index].prongHeight * 0.62;
     const double topZ = baseCenter.z + gems[index].prongHeight;
-    //направление наклона штифта к камню
+   
     AcGeVector3d inward = gems[index].stoneCenter - baseCenter;
     inward.z = 0.0;
     if (inward.length() > 1.0e-6)
         inward.normalize();
-    //на сколько сместится верхушка штифта к камню
+ 
     const AcGeVector3d topOffset = inward * (gems[index].prongRadius * 0.42);
-    //радиусы окружностей на трех уровнях
     const double radii[3] = { gems[index].prongRadius * 1.55, gems[index].prongRadius * 1.18,gems[index].prongRadius * 0.72 };
-    //высоты на трех уровнях
     const double zLevels[3] = { baseCenter.z, shoulderZ, topZ };
-    //горизонтальные сдвиги каждого уровня
+   
     const AcGeVector3d offsets[3] = {
         AcGeVector3d(0.0, 0.0, 0.0),
         inward * (gems[index].prongRadius * 0.08),
@@ -405,16 +394,13 @@ void CRingEntity::appendProngCylinder(
                 zLevels[level]));
         }
     }
-    //строим боковую поверхность поясами
     for (int level = 0; level < 2; ++level)
     {
         const int levelStart = startIndex + level * kProngSegmentCount;
         const int nextLevelStart = levelStart + kProngSegmentCount;
-        //замыкаем окружности
         for (int i = 0; i < kProngSegmentCount; ++i)
         {
             const int next = (i + 1) % kProngSegmentCount;
-            //4 вершины задают 4хугольник
             appendQuad(
                 faceList,
                 levelStart + i,
@@ -423,10 +409,8 @@ void CRingEntity::appendProngCylinder(
                 nextLevelStart + i);
         }
     }
-    //доб центральную точку нижнего основания
     const int bottomCenterIndex = vertices.length();
     vertices.append(AcGePoint3d(baseCenter.x, baseCenter.y, baseCenter.z));
-    //доб центр верхнего основания ,смещенного на офсет
     const int topCenterIndex = vertices.length();
     vertices.append(AcGePoint3d(
         baseCenter.x + topOffset.x,
@@ -435,7 +419,6 @@ void CRingEntity::appendProngCylinder(
 
     const int bottomStart = startIndex;
     const int topStart = startIndex + 2 * kProngSegmentCount;
-    //основания разбиваются на треугольники
     for (int i = 0; i < kProngSegmentCount; ++i)
     {
         const int next = (i + 1) % kProngSegmentCount;
@@ -607,6 +590,24 @@ void CRingEntity::appendBezelGeometry(
     }
 
     AcGePoint3d newPos = getGemPosition(gems[index].angle);
+
+    AcGeVector3d radialDir = newPos - m_center;
+    radialDir.normalize();
+
+    AcGeVector3d vec = (newPos - gems[index].stoneCenter);// +radialDir * 1.3;
+
+    AcGeMatrix3d rotatemat;
+    rotatemat.setToRotation((gems[index].angle - 90.0)* M_PI / 180.0, AcGeVector3d::kYAxis, newPos);
+
+    AcGeMatrix3d movemat;
+    movemat.setToTranslation(vec);
+
+    AcGeMatrix3d finalXform = rotatemat * movemat;
+    for (int i = startIndex; i < vertices.length(); ++i)
+    {
+        vertices[i].transformBy(finalXform);
+    }
+   /* AcGePoint3d newPos = getGemPosition(gems[index].angle);
     AcGeVector3d vec = newPos - gems[index].stoneCenter;
     AcGeMatrix3d rotatemat;
 
@@ -616,7 +617,7 @@ void CRingEntity::appendBezelGeometry(
     {
         vertices[i].transformBy(AcGeMatrix3d::translation(vec));
         vertices[i].transformBy(rotatemat);
-    }
+    }*/
 }
 
 void CRingEntity::updateSeatCenterFromCurrentRing(double clickAngleDeg, int index)
@@ -802,8 +803,8 @@ void CRingEntity::appendProngsGeometry(
 
                 const double outerRadius = innerRadius + extraOuter[level];
                 vertices.append(AcGePoint3d(
-                    gems[index].stoneCenter.x + innerRadius * std::cos(angle),//gems[index].stoneCenter.x +
-                    gems[index].stoneCenter.y + innerRadius * std::sin(angle), // 
+                    gems[index].stoneCenter.x + innerRadius * std::cos(angle),
+                    gems[index].stoneCenter.y + innerRadius * std::sin(angle), 
                     zLevels[level]));
                 vertices.append(AcGePoint3d(
                     gems[index].stoneCenter.x + outerRadius * std::cos(angle),
@@ -854,6 +855,24 @@ void CRingEntity::appendProngsGeometry(
         }
     }
     AcGePoint3d newPos = getGemPosition(gems[index].angle);
+
+    AcGeVector3d radialDir = newPos - m_center;
+    radialDir.normalize();
+
+    AcGeVector3d vec = (newPos - gems[index].stoneCenter);// +radialDir * 1.3;
+
+    AcGeMatrix3d rotatemat;
+    rotatemat.setToRotation((gems[index].angle - 90.0) * M_PI / 180.0, AcGeVector3d::kYAxis, newPos);
+
+    AcGeMatrix3d movemat;
+    movemat.setToTranslation(vec);
+
+    AcGeMatrix3d finalXform = rotatemat * movemat;
+    for (int i = startIndex; i < vertices.length(); ++i)
+    {
+        vertices[i].transformBy(finalXform);
+    }
+   /* AcGePoint3d newPos = getGemPosition(gems[index].angle);
     AcGeVector3d vec = newPos - gems[index].stoneCenter;
     AcGeMatrix3d rotatemat;
 
@@ -863,7 +882,7 @@ void CRingEntity::appendProngsGeometry(
     {
         vertices[i].transformBy(AcGeMatrix3d::translation(vec));
         vertices[i].transformBy(rotatemat);
-    }
+    }*/
 }
 
 void  CRingEntity::resampleByRays(const AcGePoint3dArray& src, int n, std::vector<AcGePoint2d>& out)
@@ -880,7 +899,7 @@ void  CRingEntity::resampleByRays(const AcGePoint3dArray& src, int n, std::vecto
     out.resize(n);
     for (int k = 0; k < n; ++k)
     {
-        const double th = -M_PI * 0.5 + 2.0 * M_PI * k / n;     // начало снизу
+        const double th = -M_PI * 0.5 + 2.0 * M_PI * k / n;     
         const double dx = std::cos(th), dy = std::sin(th);
         double bestS = -1.0;
         AcGePoint2d best(cx, cy);
@@ -1002,8 +1021,6 @@ void  CRingEntity::resampleByRays(const AcGePoint3dArray& src, int n, std::vecto
 
      AcGePoint3dArray vertices;
      AcArray<Adesk::Int32> faceList;
-
-     // 1. Строим геометрию кольца (с уже встроенными камнями, если они есть)
      buildRingGeometry( vertices, faceList);
 
      if (vertices.length() != 0 && faceList.length() != 0)
@@ -1305,11 +1322,9 @@ Acad::ErrorStatus CRingEntity::dwgInFields(AcDbDwgFiler* pFiler)
     if (version > kCurrentVersionNumber)
         return Acad::eMakeMeProxy;
 
-    // 1. Читаем базовые параметры кольца
     if ((es = pFiler->readPoint3d(&m_center)) != Acad::eOk) return es;
     if ((es = pFiler->readDouble(&m_innerRadius)) != Acad::eOk) return es;
 
-    // 2. Читаем массив профилей (как у тебя и было)
     int profCount = 0;
     if ((es = pFiler->readInt32(&profCount)) != Acad::eOk) return es;
     ProfOfRing.clear();
@@ -1323,7 +1338,6 @@ Acad::ErrorStatus CRingEntity::dwgInFields(AcDbDwgFiler* pFiler)
         ProfOfRing.push_back(p);
     }
 
-    // 3. Читаем массив камней (новый блок)
     int gemCount = 0;
     if ((es = pFiler->readInt32(&gemCount)) != Acad::eOk) return es;
 
@@ -1331,26 +1345,21 @@ Acad::ErrorStatus CRingEntity::dwgInFields(AcDbDwgFiler* pFiler)
     for (int i = 0; i < gemCount; ++i) {
         GemData gem;
 
-        // Читаем ID камня (SoftPointerId)
         if ((es = pFiler->readSoftPointerId(&gem.stoneId)) != Acad::eOk) return es;
 
-        // Читаем угол
         if ((es = pFiler->readDouble(&gem.angle)) != Acad::eOk) return es;
 
-        // Читаем тип закрепки и кол-во крапанов
         Adesk::Int32 attachtypeVal = 0;
         if ((es = pFiler->readInt32(&attachtypeVal)) != Acad::eOk) return es;
         gem.attachtype = static_cast<int>(attachtypeVal);
 
         if ((es = pFiler->readInt32(&gem.prongCount)) != Acad::eOk) return es;
 
-        // Читаем размеры посадки и самого камня
         if ((es = pFiler->readDouble(&gem.stoneSeatRadius)) != Acad::eOk) return es;
         if ((es = pFiler->readDouble(&gem.stoneLength)) != Acad::eOk) return es;
         if ((es = pFiler->readDouble(&gem.stoneWidth)) != Acad::eOk) return es;
         if ((es = pFiler->readDouble(&gem.stoneHeight)) != Acad::eOk) return es;
 
-        // Читаем форму камня
         Adesk::Int16 shapeVal = 0;
         if ((es = pFiler->readInt16(&shapeVal)) != Acad::eOk) return es;
         gem.stoneShapeType = static_cast<StoneShapeType>(shapeVal);
@@ -1359,10 +1368,8 @@ Acad::ErrorStatus CRingEntity::dwgInFields(AcDbDwgFiler* pFiler)
         gems.push_back(gem);
     }
 
-    // 4. Читаем дополнительные параметры (если они остались глобальными)
     if (version >= 2)
     {
-        // Читаем railStoneCount, если он еще нужен
         if ((es = pFiler->readInt32(&m_railStoneCount)) != Acad::eOk) return es;
     }
 
@@ -1377,12 +1384,10 @@ Acad::ErrorStatus CRingEntity::dwgOutFields(AcDbDwgFiler* pFiler) const
     if (es != Acad::eOk)
         return es;
 
-    // 1. Версия и базовые параметры
     if ((es = pFiler->writeUInt32(kCurrentVersionNumber)) != Acad::eOk) return es;
     if ((es = pFiler->writePoint3d(m_center)) != Acad::eOk) return es;
     if ((es = pFiler->writeDouble(m_innerRadius)) != Acad::eOk) return es;
 
-    // 2. Массив профилей
     pFiler->writeInt32(ProfOfRing.size());
     for (const auto& p : ProfOfRing) {
         pFiler->writeDouble(p.widthScale);
@@ -1392,8 +1397,7 @@ Acad::ErrorStatus CRingEntity::dwgOutFields(AcDbDwgFiler* pFiler) const
         pFiler->writeInt32(p.id);
     }
 
-    // 3. Массив камней (НОВЫЙ БЛОК)
-    pFiler->writeInt32(gems.size()); // Записываем количество камней
+    pFiler->writeInt32(gems.size()); 
     for (const auto& gem : gems) {
         pFiler->writeSoftPointerId(gem.stoneId);
         pFiler->writeDouble(gem.angle);
@@ -1406,7 +1410,6 @@ Acad::ErrorStatus CRingEntity::dwgOutFields(AcDbDwgFiler* pFiler) const
         pFiler->writeInt16(static_cast<Adesk::Int16>(gem.stoneShapeType));
     }
 
-    // 4. Дополнительные общие параметры (если они еще нужны)
     if ((es = pFiler->writeInt32(m_railStoneCount)) != Acad::eOk) return es;
     if ((es = pFiler->writeInt32(m_linkedRailStoneIds.length())) != Acad::eOk) return es;
     for (int i = 0; i < m_linkedRailStoneIds.length(); ++i)
@@ -1428,7 +1431,6 @@ Acad::ErrorStatus CRingEntity::dxfOutFields(AcDbDxfFiler* pFiler) const
     pFiler->writePoint3d(AcDb::kDxfXCoord, m_center);
     pFiler->writeDouble(AcDb::kDxfReal, m_innerRadius);
 
-    // 1. Профили
     pFiler->writeInt32(AcDb::kDxfInt32, (Adesk::Int32)ProfOfRing.size());
     for (const auto& prof : ProfOfRing) {
         pFiler->writeInt32(AcDb::kDxfInt32, prof.id);
@@ -1438,10 +1440,8 @@ Acad::ErrorStatus CRingEntity::dxfOutFields(AcDbDxfFiler* pFiler) const
         pFiler->writeDouble(AcDb::kDxfReal, prof.thickScale);
     }
 
-    // 2. Камни
     pFiler->writeInt32(AcDb::kDxfInt32, (Adesk::Int32)gems.size());
     for (const auto& gem : gems) {
-        // SoftPointerId в DXF пишется как строка (handle)
         pFiler->writeInt32(AcDb::kDxfInt32, gem.stoneId.asOldId());
         pFiler->writeDouble(AcDb::kDxfReal, gem.angle);
         pFiler->writeInt32(AcDb::kDxfInt32, gem.attachtype);
@@ -1465,7 +1465,6 @@ Acad::ErrorStatus CRingEntity::dxfInFields(AcDbDxfFiler* pFiler)
     ProfOfRing.clear();
     gems.clear();
 
-    // 1. Читаем базовые поля до первого Int32 (это будет количество профилей)
     while ((es = pFiler->readResBuf(&rb)) == Acad::eOk)
     {
         if (rb.restype == AcDb::kDxfXCoord) {
@@ -1475,7 +1474,6 @@ Acad::ErrorStatus CRingEntity::dxfInFields(AcDbDxfFiler* pFiler)
             m_innerRadius = rb.resval.rreal;
         }
         else if (rb.restype == AcDb::kDxfInt32) {
-            // Нашли количество профилей
             int profCount = rb.resval.rlong;
             for (int i = 0; i < profCount; ++i) {
                 RingProfileData p;
@@ -1486,7 +1484,7 @@ Acad::ErrorStatus CRingEntity::dxfInFields(AcDbDxfFiler* pFiler)
                 pFiler->readResBuf(&rb); p.thickScale = rb.resval.rreal;
                 ProfOfRing.push_back(p);
             }
-            break; // Выходим из while, профили прочитаны
+            break; 
         }
         else {
             pFiler->pushBackItem();
@@ -1494,7 +1492,6 @@ Acad::ErrorStatus CRingEntity::dxfInFields(AcDbDxfFiler* pFiler)
         }
     }
 
-    // 2. Читаем камни (следом за профилями)
     if (pFiler->readResBuf(&rb) == Acad::eOk && rb.restype == AcDb::kDxfInt32) {
         int gemCount = rb.resval.rlong;
         for (int i = 0; i < gemCount; ++i) {

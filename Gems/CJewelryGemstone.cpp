@@ -19,6 +19,7 @@ CJewelryGemstone::CJewelryGemstone()
     m_material = L"Diamond";
     m_refractiveIndex = 2.417;
     m_specificGravity = 3.52;
+    m_xform.setToIdentity();
     //m_orientation.setToIdentity();
 }
 
@@ -29,6 +30,7 @@ CJewelryGemstone::CJewelryGemstone(const AcGePoint3d& center)
     m_material = L"Diamond";
     m_refractiveIndex = 2.417;
     m_specificGravity = 3.52;
+    m_xform.setToIdentity();
     //m_orientation.setToIdentity();
 }
 
@@ -38,7 +40,15 @@ CJewelryGemstone::~CJewelryGemstone()
 
 Acad::ErrorStatus CJewelryGemstone::setPosition(const AcGePoint3d& center)
 {
-    return setCenter(center);
+    //return setCenter(center);
+    assertWriteEnabled();
+    m_center = center;
+    AcGeVector3d vec;
+    vec.x = center.x;
+    vec.y = center.y;
+    vec.z = center.z;
+    m_xform.setToTranslation(vec);
+    return Acad::eOk;
 }
 
 Acad::ErrorStatus CJewelryGemstone::setCenter(const AcGePoint3d& center)
@@ -95,18 +105,41 @@ Acad::ErrorStatus CJewelryGemstone::setSpecificGravity(double sg)
     return Acad::eOk;
 }
 
+//Adesk::Boolean CJewelryGemstone::subWorldDraw(AcGiWorldDraw* pWd)
+//{
+//    assertReadEnabled();
+//
+//  
+//    buildGemGeometry(m_vertices, m_normals, m_faceList);
+//
+//    if (m_vertices.length() == 0 || m_faceList.length() == 0)
+//        return Adesk::kTrue;
+//
+//    pWd->geometry().shell(
+//        m_vertices.length(),
+//        m_vertices.asArrayPtr(),
+//        m_faceList.length(),
+//        (const Adesk::Int32*)m_faceList.asArrayPtr()
+//    );
+//
+//    return Adesk::kTrue;
+//}
+
 Adesk::Boolean CJewelryGemstone::subWorldDraw(AcGiWorldDraw* pWd)
 {
     assertReadEnabled();
 
-    /*AcGePoint3dArray vertices;
-    AcGeVector3dArray normals;
-    AcArray<int> faceList;*/
-
-    buildGemGeometry(m_vertices, m_normals, m_faceList);
+    buildGemGeometry(m_vertices, m_normals, m_faceList); // локальная, вокруг (0,0,0)
 
     if (m_vertices.length() == 0 || m_faceList.length() == 0)
         return Adesk::kTrue;
+
+    for (int i = 0; i < m_vertices.length(); ++i)
+        m_vertices[i].transformBy(m_xform);
+
+    // нормалям достаётся только линейная часть матрицы — для поворота+сдвига это корректно
+    for (int i = 0; i < m_normals.length(); ++i)
+        m_normals[i].transformBy(m_xform);
 
     pWd->geometry().shell(
         m_vertices.length(),
@@ -137,22 +170,31 @@ Acad::ErrorStatus CJewelryGemstone::subGetOsnapPoints(
     return Acad::eOk;
 }
 
+//Acad::ErrorStatus CJewelryGemstone::subTransformBy(const AcGeMatrix3d& xform)
+//{
+//    assertWriteEnabled();
+//
+//    m_center.transformBy(xform);
+//
+//    for (int i = 0; i < m_vertices.size(); ++i)
+//    {
+//        m_vertices[i].transformBy(xform);
+//    }
+//
+//    for (int i = 0; i < m_normals.size(); ++i)
+//    {
+//        m_normals[i].transformBy(xform);
+//    }
+//    return Acad::eOk;
+//}
+
 Acad::ErrorStatus CJewelryGemstone::subTransformBy(const AcGeMatrix3d& xform)
 {
     assertWriteEnabled();
 
+    m_xform.preMultBy(xform); 
     m_center.transformBy(xform);
 
-    for (int i = 0; i < m_vertices.size(); ++i)
-    {
-        m_vertices[i].transformBy(xform);
-    }
-
-    for (int i = 0; i < m_normals.size(); ++i)
-    {
-        m_normals[i].transformBy(xform);
-    }
-   
     return Acad::eOk;
 }
 
