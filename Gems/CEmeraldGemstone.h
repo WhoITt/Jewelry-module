@@ -38,7 +38,7 @@ public:
     virtual AcCmColor defaultColor() const override;
     virtual void getDimensions(double& length, double& width, double& height) const override;
     virtual Acad::ErrorStatus setDimensions(double length, double width, double height) override;
-
+    double getMyField() const override { return m_pavilionDepth; }
 public:
     double lengthToWidthRatio() const;
     double depthPercentage() const;

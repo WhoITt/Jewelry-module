@@ -121,7 +121,7 @@ public:
     virtual Acad::ErrorStatus dwgOutFields(AcDbDwgFiler* pFiler) const override;
     virtual Acad::ErrorStatus dxfInFields(AcDbDxfFiler* pFiler) override;
     virtual Acad::ErrorStatus dxfOutFields(AcDbDxfFiler* pFiler) const override;
-
+    double getMyField() const override { return m_absolutePavilionDepth; }
 private:
     static Adesk::UInt32 kCurrentVersionNumber;
 
@@ -147,7 +147,7 @@ private:
     double m_starFacetLength;
 
     double m_absoluteCrownHeight;
-    double m_absolutePavilionDepth;
+    double m_absolutePavilionDepth;//передавать этот параметр диалогу, он его ждет
 
 private:
     void buildCrown(

@@ -137,10 +137,11 @@ void CRingEntity::getSurroundingProfiles(double angleRad,
     }
 }
 
-AcGePoint3d CRingEntity::getGemPosition(double angleDeg) const {
+AcGePoint3d CRingEntity::getGemPosition(double angleDeg) const 
+{
     double rad = angleDeg * M_PI / 180.0;
-    double thickness = getThicknessAtAngle(rad);
-    double radius = m_innerRadius + thickness;
+    double width = getWidthAtAngle(rad);
+    double radius = m_innerRadius + width;
    
     return m_center + AcGeVector3d(
         -radius * std::cos(rad),

@@ -81,7 +81,7 @@ public:
     virtual Acad::ErrorStatus dwgOutFields(AcDbDwgFiler* pFiler) const override;
     virtual Acad::ErrorStatus dxfInFields(AcDbDxfFiler* pFiler) override;
     virtual Acad::ErrorStatus dxfOutFields(AcDbDxfFiler* pFiler) const override;
-
+    double getMyField() const override { return m_squareSide * (m_pavilionDepth / 100.0); }
 private:
     static Adesk::UInt32 kCurrentVersionNumber;
 

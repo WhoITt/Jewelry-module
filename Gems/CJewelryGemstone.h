@@ -117,7 +117,7 @@ public:
     virtual Acad::ErrorStatus dwgOutFields(AcDbDwgFiler* pFiler) const override;
     virtual Acad::ErrorStatus dxfInFields(AcDbDxfFiler* pFiler) override;
     virtual Acad::ErrorStatus dxfOutFields(AcDbDxfFiler* pFiler) const override;
-
+    virtual double getMyField() const { return 0.0; };
 protected:
     static Adesk::UInt32 kCurrentVersionNumber;
 

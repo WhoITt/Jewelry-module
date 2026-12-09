@@ -57,7 +57,7 @@ protected:
 
     //virtual Acad::ErrorStatus subTransformBy(const AcGeMatrix3d& xform) override;
     virtual Acad::ErrorStatus subGetGeomExtents(AcDbExtents& extents) const override;
-
+    double getMyField() const override { return m_pavilionDepth; }
     virtual Acad::ErrorStatus dwgOutFields(AcDbDwgFiler* pFiler) const override;
     virtual Acad::ErrorStatus dwgInFields(AcDbDwgFiler* pFiler) override;
     virtual Acad::ErrorStatus dxfOutFields(AcDbDxfFiler* pFiler) const override;

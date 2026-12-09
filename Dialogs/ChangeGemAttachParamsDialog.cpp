@@ -212,32 +212,48 @@ void ChangeGemAttachParamsDialog::onSliderChanged(int value)
 
     const double deltaRad = (double(value) - gem.angle) * M_PI / 180.0;
     if (deltaRad == 0.0) return;
-
-    AcGePoint3d newPos = m_ring->getGemPosition(value);
-    AcGeVector3d vec = newPos - gem.stoneCenter;
-
-    AcGeMatrix3d rotate;
-    rotate.setToRotation(deltaRad, AcGeVector3d::kYAxis, gem.stoneCenter); 
-    AcGeMatrix3d move = AcGeMatrix3d::translation(vec);
-
-    auto apply = [&](AcDbEntity* ent) {
-        ent->transformBy(rotate); 
-        ent->transformBy(move);   
-        };
+    CJewelryGemstone* pGemstone = nullptr;
+    bool needClose = false;
 
     if (stone != nullptr && stone->id() == gem.stoneId) {
-        apply(stone);
+        pGemstone = stone; 
     }
     else {
-        CJewelryGemstone* pGemstone = nullptr;
-        if (acdbOpenObject(pGemstone, gem.stoneId, AcDb::kForWrite) == Acad::eOk && pGemstone != nullptr) {
-            apply(pGemstone);
-            pGemstone->close();
+        if (acdbOpenObject(pGemstone, gem.stoneId, AcDb::kForWrite) != Acad::eOk || pGemstone == nullptr) {
+            return;
         }
+        needClose = true;
     }
 
-    gem.stoneCenter = newPos;
+    double pavilionDepth = pGemstone->getMyField();
+
+    double length, width, height;
+    pGemstone->getDimensions(length, width, height);
+
+    AcGePoint3d basePos = m_ring->getGemPosition(value);
+    AcGeVector3d radialDir = basePos - m_ring->center();
+    radialDir.normalize();
+
+    double offsetDist = pavilionDepth - (height * 0.06);
+
+    if (offsetDist < 0.0) offsetDist = 0.0;
+
+    AcGePoint3d finalPos = basePos + radialDir * offsetDist;
+
+    AcGeVector3d vec = finalPos - gem.stoneCenter;
+    AcGeMatrix3d move = AcGeMatrix3d::translation(vec);
+    AcGeMatrix3d rotate;
+    rotate.setToRotation(deltaRad, AcGeVector3d::kYAxis, gem.stoneCenter);
+
+    pGemstone->transformBy(rotate);
+    pGemstone->transformBy(move);
+
+    gem.stoneCenter = finalPos;
     gem.angle = double(value);
+
+    if (needClose) {
+        pGemstone->close();
+    }
     m_labelAngle->setText(QString::number(value) + QString::fromWCharArray(L"°"));
     m_ring->recordGraphicsModified();
 }

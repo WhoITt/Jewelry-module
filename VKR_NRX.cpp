@@ -911,7 +911,7 @@ ncrxEntryPoint(AcRx::AppMsgCode msg, void* appId)
             cmdMoveGemOnRing
         );
 
-        acutPrintf(L"\nVKR NRX Application v4.0 загружено");
+        acutPrintf(L"\nVKR NRX Application v5.0 загружено");
         acutPrintf(L"\nДоступные команды:");
         acutPrintf(L"\n  GEM / RING / ATTACHSTONE / EDITGEM / EDITRING / EXPORTSTL / RINGPROFILE / MOVEGEM ");
 
