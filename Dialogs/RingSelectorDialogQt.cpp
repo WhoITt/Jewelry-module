@@ -117,7 +117,6 @@ RingSelectorDialogQt::RingSelectorDialogQt(QWidget* parent)
     : QDialog(parent)
     , m_selectedColorName(QString::fromWCharArray(L"Золотой"))
 {
-    setWindowFlag(Qt::WindowStaysOnTopHint, true);
     setModal(true);
     setupUi();
     updateSettingOptions();

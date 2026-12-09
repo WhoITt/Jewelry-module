@@ -3,6 +3,7 @@
 #include "VKR_NRX.h"
 
 #include <QApplication>
+#include "hostQtUi.h"
 
 #include "Dialogs/GemSizeCatalog.h"
 #include "Dialogs/GemstoneSelectorDialogQt.h"
@@ -13,11 +14,19 @@
 #include "Gems/CPearGemstone.h"
 #include "Gems/CEmeraldGemstone.h"
 #include "Gems/CMarquiseGemstone.h"
+#include "Commands/ProfileCommands.h"
 
-
-
-
-static QApplication* g_pQApp = nullptr;
+static HWND qtDialogParentWindow()
+{
+    if (QApplication::instance() == nullptr)
+    {
+        static int argc = 1;
+        static char appName[] = "VKR_NRX";
+        static char* argv[] = { appName, nullptr };
+        new QApplication(argc, argv);
+    }
+    return adsw_acadMainWnd();
+}
 
 static void addToModelSpaceNc(NcDbObjectId& objId, NcDbEntity* pEnt)
 {
@@ -416,13 +425,9 @@ static bool writeRingGeometryToStl(
 
 void cmdCreateRing()
 {
-    if (!g_pQApp)
-    {
-        int argc = 0;
-        g_pQApp = new QApplication(argc, nullptr);
-    }
-
-    RingSelectorDialogQt dialog;
+    QWinWidget host(qtDialogParentWindow());
+    host.showCentered();
+    RingSelectorDialogQt dialog(&host);
     if (dialog.exec() != QDialog::Accepted)
     {
         acutPrintf(L"\nОперация отменена.");
@@ -538,12 +543,6 @@ void cmdCreateRing()
 
 void cmdAttachStoneToRing()
 {
-    if (!g_pQApp)
-    {
-        int argc = 0;
-        g_pQApp = new QApplication(argc, nullptr);
-    }
-
     AcDbObjectId ringId;
     if (!promptEntityId(L"\nВыберите кольцо: ", ringId))
     {
@@ -574,7 +573,9 @@ void cmdAttachStoneToRing()
         return;
     }
 
-    RingSelectorDialogQt dialog;
+    QWinWidget host(qtDialogParentWindow());
+    host.showCentered();
+    RingSelectorDialogQt dialog(&host);
     dialog.setProfileType(static_cast<int>(pRing->profileType()));
     dialog.setRingSize(pRing->innerRadius() * 2.0);
     dialog.setBandWidth(pRing->bandWidth());
@@ -653,12 +654,6 @@ void cmdAttachStoneToRing()
 
 void cmdEditGemstone()
 {
-    if (!g_pQApp)
-    {
-        int argc = 0;
-        g_pQApp = new QApplication(argc, nullptr);
-    }
-
     AcDbObjectId stoneId;
     if (!promptEntityId(L"\nВыберите камень для редактирования: ", stoneId))
     {
@@ -679,7 +674,9 @@ void cmdEditGemstone()
     double height = 0.0;
     pGemstone->getDimensions(length, width, height);
 
-    GemstoneSelectorDialogQt dialog;
+    QWinWidget host(qtDialogParentWindow());
+    host.showCentered();
+    GemstoneSelectorDialogQt dialog(&host);
     dialog.setWindowTitle(QString::fromWCharArray(L"Редактирование камня"));
     dialog.setGemType(gemType);
     dialog.setGemDimensions(length, width, height);
@@ -708,12 +705,6 @@ void cmdEditGemstone()
 
 void cmdEditRing()
 {
-    if (!g_pQApp)
-    {
-        int argc = 0;
-        g_pQApp = new QApplication(argc, nullptr);
-    }
-
     AcDbObjectId ringId;
     if (!promptEntityId(L"\nВыберите кольцо для редактирования: ", ringId))
     {
@@ -749,7 +740,9 @@ void cmdEditRing()
         linkedStoneId = AcDbObjectId::kNull;
     }
 
-    RingSelectorDialogQt dialog;
+    QWinWidget host(qtDialogParentWindow());
+    host.showCentered();
+    RingSelectorDialogQt dialog(&host);
     dialog.setWindowTitle(QString::fromWCharArray(L"Редактирование кольца"));
     dialog.setProfileType(static_cast<int>(pRing->profileType()));
     dialog.setRingSize(pRing->innerRadius() * 2.0);
@@ -898,8 +891,6 @@ void cmdExportRingStl()
 }
 void initCustomClasses()
 {
-    
-    
     CJewelryGemstone::rxInit();
     CCustomGemstone::rxInit();
     CPrincessGemstone::rxInit();
@@ -908,11 +899,6 @@ void initCustomClasses()
     CMarquiseGemstone::rxInit();
     CRingEntity::rxInit();
     acrxBuildClassHierarchy();
-
-    acutPrintf(L"\n Класс CCustomGemstone зарегистрирован");
-    acutPrintf(L"\n Базовый класс: CJewelryGemstone (абстрактный)");
-    acutPrintf(L"\n Базовый класс: AcDbEntity");
-    acutPrintf(L"\n Класс CPearGemstone зарегистрирован");
 }
 
 void uninitCustomClasses()
@@ -924,17 +910,12 @@ void uninitCustomClasses()
     deleteAcRxClass(CMarquiseGemstone::desc());
     deleteAcRxClass(CJewelryGemstone::desc());
     deleteAcRxClass(CRingEntity::desc());
-    acutPrintf(L"\n Класс CCustomGemstone удален");
 }
 void cmdInsertGemstone()
 {
-    if (!g_pQApp)
-    {
-        int argc = 0;
-        g_pQApp = new QApplication(argc, nullptr);
-    }
-
-    GemstoneSelectorDialogQt dialog;
+    QWinWidget host(qtDialogParentWindow());
+    host.showCentered();
+    GemstoneSelectorDialogQt dialog(&host);
     if (dialog.exec() == QDialog::Accepted)
     {
         QString gemType = dialog.getGemType();
@@ -959,7 +940,7 @@ void cmdInsertGemstone()
 
             if (acedGetPoint(NULL, prompt, pt) != RTNORM)
             {
-                acutPrintf(L"\n✗ Отменено пользователем\n");
+                acutPrintf(L"\n Отменено пользователем\n");
                 break;  // Выход из цикла при отмене
             }
 
@@ -1055,9 +1036,7 @@ ncrxEntryPoint(AcRx::AppMsgCode msg, void* appId)
             cmdExportRingStl
         );
 
-        acutPrintf(L"\nVKR NRX Application v4.0 загружено");
-        acutPrintf(L"\nДоступные команды:");
-        acutPrintf(L"\n  GEM / RING / ATTACHSTONE / EDITGEM / EDITRING / EXPORTSTL");
+        vkr::commands::registerProfileCommands();
 
         break;
     }
@@ -1066,16 +1045,9 @@ ncrxEntryPoint(AcRx::AppMsgCode msg, void* appId)
     {
         acedRegCmds->removeGroup(L"VKR_GEMSTONE");
         acedRegCmds->removeGroup(L"VKR_JEWELRY_COMMANDS");
+        vkr::commands::unregisterProfileCommands();
 
         uninitCustomClasses();
-
-        if (g_pQApp)
-        {
-            delete g_pQApp;
-            g_pQApp = nullptr;
-        }
-
-        acutPrintf(L"\nVKR NRX Application v4.0 выгружено\n");
         break;
     }
 

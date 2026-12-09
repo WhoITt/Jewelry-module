@@ -97,6 +97,8 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_WINDOWS;_USRDLL;HOST_NO_MFC;QT_WIDGETS_LIB;QT_GUI_LIB;QT_CORE_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <ConformanceMode>false</ConformanceMode>
+      <LanguageStandard>stdcpp14</LanguageStandard>
       <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
@@ -120,6 +122,8 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;HOST_NO_MFC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <ConformanceMode>false</ConformanceMode>
+      <LanguageStandard>stdcpp14</LanguageStandard>
       <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
@@ -145,6 +149,8 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;_WINDOWS;NDEBUG;_USRDLL;HOST_NO_MFC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <ConformanceMode>false</ConformanceMode>
+      <LanguageStandard>stdcpp14</LanguageStandard>
       <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
@@ -172,6 +178,8 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_WINDOWS;NDEBUG;_USRDLL;HOST_NO_MFC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <ConformanceMode>false</ConformanceMode>
+      <LanguageStandard>stdcpp14</LanguageStandard>
       <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
@@ -202,6 +210,20 @@
     <ClCompile Include="Dialogs\GemstoneSelectorDialogQt.cpp" />
     <ClCompile Include="Dialogs\RingSelectorDialogQt.cpp" />
     <ClCompile Include="Dialogs\StoneSizeListDialog.cpp" />
+    <ClCompile Include="Dialogs\ProfilePickerDialogQt.cpp" />
+    <ClCompile Include="Cad\CadUtils.cpp" />
+    <ClCompile Include="Cad\DrawingStorage.cpp" />
+    <ClCompile Include="Cad\ProfileDrawing.cpp" />
+    <ClCompile Include="Cad\RingSolidBuilder.cpp" />
+    <ClCompile Include="Commands\ProfileCommands.cpp" />
+    <!-- Profiles: profile model on top of nanoCAD SDK (AcDbPolyline, AcDbRegion), uses pch like the rest -->
+    <ClCompile Include="Profiles\ProfileJson.cpp" />
+    <ClCompile Include="Profiles\ProfileLibrary.cpp" />
+    <ClCompile Include="Profiles\ProfileModel.cpp" />
+    <ClCompile Include="Profiles\ProfileResolver.cpp" />
+    <ClCompile Include="Ring\RingJson.cpp" />
+    <ClCompile Include="Profiles\ProfileTemplates.cpp" />
+    <ClCompile Include="Profiles\ProfileValidator.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
@@ -229,6 +251,21 @@
     <ClInclude Include="Dialogs\RingSelectorDialogQt.h" />
     <ClInclude Include="res\Resource.h" />
     <ClInclude Include="Dialogs\StoneSizeListDialog.h" />
+    <ClInclude Include="Dialogs\ProfilePickerDialogQt.h" />
+    <ClInclude Include="Cad\CadUtils.h" />
+    <ClInclude Include="Cad\DrawingStorage.h" />
+    <ClInclude Include="Cad\ProfileDrawing.h" />
+    <ClInclude Include="Cad\RingSolidBuilder.h" />
+    <ClInclude Include="Commands\ProfileCommands.h" />
+    <ClInclude Include="Profiles\ProfileJson.h" />
+    <ClInclude Include="Profiles\ProfileLibrary.h" />
+    <ClInclude Include="Profiles\ProfileModel.h" />
+    <ClInclude Include="Profiles\ProfileResolver.h" />
+    <ClInclude Include="Ring\RingJson.h" />
+    <ClInclude Include="Cad\TextChunks.h" />
+    <ClInclude Include="Profiles\ProfileTemplates.h" />
+    <ClInclude Include="Profiles\ProfileValidator.h" />
+    <ClInclude Include="Ring\RingDefinition.h" />
     <ClInclude Include="targetver.h" />
     <ClInclude Include="VKR_NRX.h" />
   </ItemGroup>
@@ -238,4 +275,8 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <Target Name="CheckQtRoot" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(QtRoot)\include\QtWidgets\QDialog')"
+           Text="Qt не найден в папке '$(QtRoot)'. Задайте переменную среды QtRoot с путём к Qt 5.15 (сборка msvc2019_64), например C:\Qt\5.15.2\msvc2019_64, и перезапустите Visual Studio." />
+  </Target>
 </Project>

@@ -17,7 +17,6 @@ StoneSizeListDialog::StoneSizeListDialog(
     QWidget* parent)
     : QDialog(parent)
 {
-    setWindowFlag(Qt::WindowStaysOnTopHint, true);
     setModal(true);
     setupUi(gemType, entries, currentIndex);
 }

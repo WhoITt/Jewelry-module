@@ -23,103 +23,102 @@
 
 namespace
 {
-QString gemInfoText(const QString& gemType)
-{
-    if (gemType == "custom")
-        return QString::fromWCharArray(L"Круглый бриллиант.");
-    if (gemType == "princess")
-        return QString::fromWCharArray(L"Огранка Принцесса.");
-    if (gemType == "emerald")
-        return QString::fromWCharArray(L"Изумрудная огранка.");
-    if (gemType == "pear")
-        return QString::fromWCharArray(L"Огранка Груша.");
-    return QString::fromWCharArray(L"Огранка Маркиз.");
-}
-
-void setupPreviewPlaceholder(QLabel* label, const wchar_t* title)
-{
-    label->setMinimumSize(220, 160);
-    label->setMaximumSize(220, 160);
-    label->setAlignment(Qt::AlignCenter);
-    label->setWordWrap(true);
-    label->setScaledContents(false);
-    label->setText(QString::fromWCharArray(title));
-    label->setStyleSheet(
-        "QLabel {"
-        " background: #ffffff;"
-        " color: #4b4b55;"
-        " border: 1px solid #c9dbe6;"
-        " border-radius: 6px;"
-        " padding: 4px;"
-        "}");
-}
-
-void applyPreviewPixmap(QLabel* label, const QPixmap& sourcePixmap)
-{
-    if (label == nullptr)
-        return;
-
-    const QSize targetSize = label->contentsRect().isValid()
-        ? label->contentsRect().size()
-        : label->size();
-
-    if (sourcePixmap.isNull() || !targetSize.isValid())
+    QString gemInfoText(const QString& gemType)
     {
-        label->clear();
-        return;
+        if (gemType == "custom")
+            return QString::fromWCharArray(L"Круглый бриллиант.");
+        if (gemType == "princess")
+            return QString::fromWCharArray(L"Огранка Принцесса.");
+        if (gemType == "emerald")
+            return QString::fromWCharArray(L"Изумрудная огранка.");
+        if (gemType == "pear")
+            return QString::fromWCharArray(L"Огранка Груша.");
+        return QString::fromWCharArray(L"Огранка Маркиз.");
     }
 
-    QImage sourceImage = sourcePixmap.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    if (sourceImage.isNull())
+    void setupPreviewPlaceholder(QLabel* label, const wchar_t* title)
     {
-        label->clear();
-        return;
+        label->setMinimumSize(220, 160);
+        label->setMaximumSize(220, 160);
+        label->setAlignment(Qt::AlignCenter);
+        label->setWordWrap(true);
+        label->setScaledContents(false);
+        label->setText(QString::fromWCharArray(title));
+        label->setStyleSheet(
+            "QLabel {"
+            " background: #ffffff;"
+            " color: #4b4b55;"
+            " border: 1px solid #c9dbe6;"
+            " border-radius: 6px;"
+            " padding: 4px;"
+            "}");
     }
 
-    QSize fittedSize = sourceImage.size();
-    fittedSize.scale(targetSize, Qt::KeepAspectRatio);
-
-    QImage scaledImage = sourceImage;
-    QSize currentSize = scaledImage.size();
-    while ((currentSize.width() > fittedSize.width() * 2) || (currentSize.height() > fittedSize.height() * 2))
+    void applyPreviewPixmap(QLabel* label, const QPixmap& sourcePixmap)
     {
-        currentSize = QSize(
-            (currentSize.width() + 1) / 2,
-            (currentSize.height() + 1) / 2);
-        scaledImage = scaledImage.scaled(
-            currentSize,
-            Qt::KeepAspectRatio,
-            Qt::SmoothTransformation);
+        if (label == nullptr)
+            return;
+
+        const QSize targetSize = label->contentsRect().isValid()
+            ? label->contentsRect().size()
+            : label->size();
+
+        if (sourcePixmap.isNull() || !targetSize.isValid())
+        {
+            label->clear();
+            return;
+        }
+
+        QImage sourceImage = sourcePixmap.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        if (sourceImage.isNull())
+        {
+            label->clear();
+            return;
+        }
+
+        QSize fittedSize = sourceImage.size();
+        fittedSize.scale(targetSize, Qt::KeepAspectRatio);
+
+        QImage scaledImage = sourceImage;
+        QSize currentSize = scaledImage.size();
+        while ((currentSize.width() > fittedSize.width() * 2) || (currentSize.height() > fittedSize.height() * 2))
+        {
+            currentSize = QSize(
+                (currentSize.width() + 1) / 2,
+                (currentSize.height() + 1) / 2);
+            scaledImage = scaledImage.scaled(
+                currentSize,
+                Qt::KeepAspectRatio,
+                Qt::SmoothTransformation);
+        }
+
+        if (scaledImage.size() != fittedSize)
+        {
+            scaledImage = scaledImage.scaled(
+                fittedSize,
+                Qt::KeepAspectRatio,
+                Qt::SmoothTransformation);
+        }
+
+        QImage canvas(targetSize, QImage::Format_ARGB32_Premultiplied);
+        canvas.fill(Qt::white);
+
+        QPainter painter(&canvas);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        const QPoint topLeft(
+            (targetSize.width() - scaledImage.width()) / 2,
+            (targetSize.height() - scaledImage.height()) / 2);
+        painter.drawImage(topLeft, scaledImage);
+        painter.end();
+
+        label->setPixmap(QPixmap::fromImage(canvas));
     }
-
-    if (scaledImage.size() != fittedSize)
-    {
-        scaledImage = scaledImage.scaled(
-            fittedSize,
-            Qt::KeepAspectRatio,
-            Qt::SmoothTransformation);
-    }
-
-    QImage canvas(targetSize, QImage::Format_ARGB32_Premultiplied);
-    canvas.fill(Qt::white);
-
-    QPainter painter(&canvas);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    const QPoint topLeft(
-        (targetSize.width() - scaledImage.width()) / 2,
-        (targetSize.height() - scaledImage.height()) / 2);
-    painter.drawImage(topLeft, scaledImage);
-    painter.end();
-
-    label->setPixmap(QPixmap::fromImage(canvas));
-}
 }
 
 GemstoneSelectorDialogQt::GemstoneSelectorDialogQt(QWidget* parent)
     : QDialog(parent)
 {
-    setWindowFlag(Qt::WindowStaysOnTopHint, true);
     setModal(true);
     setupUI();
     setupConnections();

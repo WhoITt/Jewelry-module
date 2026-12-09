@@ -13,6 +13,15 @@
     <Filter Include="res">
       <UniqueIdentifier>{75E0E82F-A20E-4741-9FFE-49D5884C88E5}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Profiles">
+      <UniqueIdentifier>{3B1F6C2E-8E44-4F2B-9C51-6A7D2E0F4B11}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Cad">
+      <UniqueIdentifier>{9D2A7E43-1C5B-4E8F-A6D0-5B3C8F2E7A22}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Commands">
+      <UniqueIdentifier>{C4E8B1D7-6F2A-4B9E-8D35-2A7F9C1E5B33}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="VKR_NRX.cpp" />
@@ -48,6 +57,45 @@
     </ClCompile>
     <ClCompile Include="Dialogs\GemSizeCatalog.cpp">
       <Filter>Dialogs</Filter>
+    </ClCompile>
+    <ClCompile Include="Dialogs\ProfilePickerDialogQt.cpp">
+      <Filter>Dialogs</Filter>
+    </ClCompile>
+    <ClCompile Include="Cad\CadUtils.cpp">
+      <Filter>Cad</Filter>
+    </ClCompile>
+    <ClCompile Include="Cad\DrawingStorage.cpp">
+      <Filter>Cad</Filter>
+    </ClCompile>
+    <ClCompile Include="Cad\ProfileDrawing.cpp">
+      <Filter>Cad</Filter>
+    </ClCompile>
+    <ClCompile Include="Cad\RingSolidBuilder.cpp">
+      <Filter>Cad</Filter>
+    </ClCompile>
+    <ClCompile Include="Commands\ProfileCommands.cpp">
+      <Filter>Commands</Filter>
+    </ClCompile>
+    <ClCompile Include="Profiles\ProfileJson.cpp">
+      <Filter>Profiles</Filter>
+    </ClCompile>
+    <ClCompile Include="Profiles\ProfileLibrary.cpp">
+      <Filter>Profiles</Filter>
+    </ClCompile>
+    <ClCompile Include="Profiles\ProfileModel.cpp">
+      <Filter>Profiles</Filter>
+    </ClCompile>
+    <ClCompile Include="Profiles\ProfileResolver.cpp">
+      <Filter>Profiles</Filter>
+    </ClCompile>
+    <ClCompile Include="Ring\RingJson.cpp">
+      <Filter>Ring</Filter>
+    </ClCompile>
+    <ClCompile Include="Profiles\ProfileTemplates.cpp">
+      <Filter>Profiles</Filter>
+    </ClCompile>
+    <ClCompile Include="Profiles\ProfileValidator.cpp">
+      <Filter>Profiles</Filter>
     </ClCompile>
     <ClCompile Include="pch.cpp" />
   </ItemGroup>
@@ -85,6 +133,51 @@
     </ClInclude>
     <ClInclude Include="Dialogs\GemSizeCatalog.h">
       <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="Dialogs\ProfilePickerDialogQt.h">
+      <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="Cad\CadUtils.h">
+      <Filter>Cad</Filter>
+    </ClInclude>
+    <ClInclude Include="Cad\DrawingStorage.h">
+      <Filter>Cad</Filter>
+    </ClInclude>
+    <ClInclude Include="Cad\ProfileDrawing.h">
+      <Filter>Cad</Filter>
+    </ClInclude>
+    <ClInclude Include="Cad\RingSolidBuilder.h">
+      <Filter>Cad</Filter>
+    </ClInclude>
+    <ClInclude Include="Commands\ProfileCommands.h">
+      <Filter>Commands</Filter>
+    </ClInclude>
+    <ClInclude Include="Profiles\ProfileJson.h">
+      <Filter>Profiles</Filter>
+    </ClInclude>
+    <ClInclude Include="Profiles\ProfileLibrary.h">
+      <Filter>Profiles</Filter>
+    </ClInclude>
+    <ClInclude Include="Profiles\ProfileModel.h">
+      <Filter>Profiles</Filter>
+    </ClInclude>
+    <ClInclude Include="Profiles\ProfileResolver.h">
+      <Filter>Profiles</Filter>
+    </ClInclude>
+    <ClInclude Include="Ring\RingJson.h">
+      <Filter>Ring</Filter>
+    </ClInclude>
+    <ClInclude Include="Cad\TextChunks.h">
+      <Filter>Cad</Filter>
+    </ClInclude>
+    <ClInclude Include="Profiles\ProfileTemplates.h">
+      <Filter>Profiles</Filter>
+    </ClInclude>
+    <ClInclude Include="Profiles\ProfileValidator.h">
+      <Filter>Profiles</Filter>
+    </ClInclude>
+    <ClInclude Include="Ring\RingDefinition.h">
+      <Filter>Ring</Filter>
     </ClInclude>
     <ClInclude Include="res\Resource.h">
       <Filter>res</Filter>
